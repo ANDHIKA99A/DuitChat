@@ -2,6 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/layanan_auth.dart';
 import '../beranda/beranda_page.dart';
+import '../chat/chat_page.dart';
+import '../chat/jago.dart';
+import '../chat/pengendali_chat.dart';
 import '../data/model.dart';
 import '../data/repo_keuangan.dart';
 import '../data/toko_keuangan.dart';
@@ -9,7 +12,9 @@ import '../theme.dart';
 import '../transaksi/form_transaksi.dart';
 import '../transaksi/transaksi_page.dart';
 
-/// Kerangka setelah login: menu bawah Beranda · Catat · Transaksi.
+enum Tab { beranda, chat, transaksi }
+
+/// Kerangka setelah login: menu bawah Beranda · Chat · Transaksi.
 /// Menu Celengan dan Lainnya ditambahkan saat fiturnya sudah dibuat.
 class ShellPage extends StatefulWidget {
   const ShellPage({super.key, required this.layanan, this.repo});
@@ -25,11 +30,16 @@ class ShellPage extends StatefulWidget {
 
 class _ShellPageState extends State<ShellPage> {
   late final TokoKeuangan _toko = TokoKeuangan(widget.repo ?? RepoSupabase())..muat();
-  int _tab = 0; // 0 = Beranda, 1 = Transaksi
+  late final PengendaliChat _chat = PengendaliChat(_toko);
+  Tab _tab = Tab.beranda;
   Jenis _jenisTransaksi = Jenis.keluar;
+
+  /// Chat baru dibuat saat pertama kali dibuka, supaya riwayatnya tidak dimuat kalau tidak dipakai.
+  bool _chatPernahDibuka = false;
 
   @override
   void dispose() {
+    _chat.dispose();
     _toko.dispose();
     super.dispose();
   }
@@ -46,25 +56,65 @@ class _ShellPageState extends State<ShellPage> {
     }
   }
 
-  void _catat() {
+  void _pindah(Tab t) {
+    setState(() {
+      _tab = t;
+      if (t == Tab.chat) _chatPernahDibuka = true;
+    });
+  }
+
+  void _catatManual() {
     if (_toko.status != StatusMuat.siap) return;
     // Di tab Pemasukan, tombol Catat langsung membuka form pemasukan.
-    bukaFormTransaksi(context, _toko, jenis: _tab == 1 ? _jenisTransaksi : Jenis.keluar);
+    bukaFormTransaksi(context, _toko, jenis: _tab == Tab.transaksi ? _jenisTransaksi : Jenis.keluar);
+  }
+
+  PreferredSizeWidget _appBar() {
+    final judul = switch (_tab) {
+      Tab.beranda => const Text('DuitChat'),
+      Tab.transaksi => const Text('Transaksi'),
+      Tab.chat => const Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Jago(ukuran: 32, senang: true),
+            SizedBox(width: 8),
+            Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text('Jago'),
+                Text('Asisten pencatat',
+                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: Warna.tinta2)),
+              ],
+            ),
+          ],
+        ),
+    };
+    return AppBar(
+      backgroundColor: _tab == Tab.chat ? Colors.white : Warna.latar,
+      surfaceTintColor: Colors.transparent,
+      titleTextStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Warna.tinta),
+      title: judul,
+      actions: [
+        if (_tab == Tab.beranda)
+          TextButton.icon(onPressed: _keluar, icon: const Icon(Icons.logout), label: const Text('Keluar')),
+        const SizedBox(width: 4),
+      ],
+    );
   }
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Warna.latar,
-        surfaceTintColor: Colors.transparent,
-        title: Text(_tab == 0 ? 'DuitChat' : 'Transaksi',
-            style: const TextStyle(fontWeight: FontWeight.w800, color: Warna.tinta)),
-        actions: [
-          TextButton.icon(onPressed: _keluar, icon: const Icon(Icons.logout), label: const Text('Keluar')),
-          const SizedBox(width: 4),
-        ],
-      ),
+      appBar: _appBar(),
+      floatingActionButton: _tab == Tab.chat
+          ? null
+          : FloatingActionButton.extended(
+              onPressed: _catatManual,
+              icon: const Icon(Icons.add),
+              label: const Text('Catat'),
+              backgroundColor: Warna.utama,
+              foregroundColor: Colors.white,
+            ),
       body: ListenableBuilder(
         listenable: _toko,
         builder: (context, _) {
@@ -88,9 +138,10 @@ class _ShellPageState extends State<ShellPage> {
             );
           }
           return IndexedStack(
-            index: _tab,
+            index: _tab.index,
             children: [
-              BerandaPage(toko: _toko, onLihatSemua: () => setState(() => _tab = 1)),
+              BerandaPage(toko: _toko, onLihatSemua: () => _pindah(Tab.transaksi)),
+              _chatPernahDibuka ? ChatPage(chat: _chat) : const SizedBox.shrink(),
               TransaksiPage(
                 toko: _toko,
                 jenis: _jenisTransaksi,
@@ -102,31 +153,21 @@ class _ShellPageState extends State<ShellPage> {
       ),
       bottomNavigationBar: NavigationBar(
         backgroundColor: Colors.white,
-        selectedIndex: _tab == 0 ? 0 : 2,
-        onDestinationSelected: (i) {
-          if (i == 1) {
-            _catat();
-          } else {
-            setState(() => _tab = i == 0 ? 0 : 1);
-          }
-        },
-        destinations: [
-          const NavigationDestination(
+        selectedIndex: _tab.index,
+        onDestinationSelected: (i) => _pindah(Tab.values[i]),
+        destinations: const [
+          NavigationDestination(
             icon: Icon(Icons.home_outlined),
             selectedIcon: Icon(Icons.home),
             label: 'Beranda',
           ),
           NavigationDestination(
-            icon: Container(
-              width: 44,
-              height: 44,
-              decoration: const BoxDecoration(color: Warna.utama, shape: BoxShape.circle),
-              child: const Icon(Icons.add, color: Colors.white, size: 28),
-            ),
-            label: 'Catat',
-            tooltip: 'Catat transaksi',
+            icon: Jago(ukuran: 34),
+            selectedIcon: Jago(ukuran: 34, senang: true),
+            label: 'Chat',
+            tooltip: 'Chat dengan Jago',
           ),
-          const NavigationDestination(
+          NavigationDestination(
             icon: Icon(Icons.receipt_long_outlined),
             selectedIcon: Icon(Icons.receipt_long),
             label: 'Transaksi',

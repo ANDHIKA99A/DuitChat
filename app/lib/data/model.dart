@@ -143,3 +143,77 @@ class Transaksi {
         dibuat: DateTime.parse(m['created_at'] as String),
       );
 }
+
+/// Satu kata kunci di kamus: bawaan (dipakai semua orang) atau pribadi (dari koreksimu).
+class KataKunci {
+  const KataKunci({required this.kata, required this.kategoriId, required this.pribadi});
+
+  final String kata;
+  final String kategoriId;
+  final bool pribadi;
+
+  factory KataKunci.dariMap(Map<String, dynamic> m) => KataKunci(
+        kata: m['keyword'] as String,
+        kategoriId: m['category_id'] as String,
+        pribadi: m['user_id'] != null,
+      );
+}
+
+/// Pindah uang antardompet. Tidak dihitung sebagai pemasukan atau pengeluaran.
+class Transfer {
+  const Transfer({
+    required this.id,
+    required this.dariId,
+    required this.keId,
+    required this.nominal,
+    required this.tanggal,
+    required this.catatan,
+    required this.dibuat,
+  });
+
+  final String id;
+  final String dariId;
+  final String keId;
+  final int nominal;
+  final DateTime tanggal;
+  final String catatan;
+  final DateTime dibuat;
+
+  static const kolom = 'id, dari_wallet_id, ke_wallet_id, nominal, tanggal, catatan, created_at';
+
+  factory Transfer.dariMap(Map<String, dynamic> m) => Transfer(
+        id: m['id'] as String,
+        dariId: m['dari_wallet_id'] as String,
+        keId: m['ke_wallet_id'] as String,
+        nominal: (m['nominal'] as num).toInt(),
+        tanggal: bacaTanggalISO(m['tanggal'] as String),
+        catatan: (m['catatan'] as String?) ?? '',
+        dibuat: DateTime.parse(m['created_at'] as String),
+      );
+}
+
+enum Peran { user, bot }
+
+/// Satu pesan di chat. Isi kartu (draf transaksi, transfer) disimpan di [payload].
+class PesanChat {
+  const PesanChat({required this.id, required this.peran, required this.isi, required this.payload, required this.dibuat});
+
+  final String id;
+  final Peran peran;
+  final String isi;
+  final Map<String, dynamic>? payload;
+  final DateTime dibuat;
+
+  PesanChat denganPayload(Map<String, dynamic> p) =>
+      PesanChat(id: id, peran: peran, isi: isi, payload: p, dibuat: dibuat);
+
+  static const kolom = 'id, peran, isi, payload, created_at';
+
+  factory PesanChat.dariMap(Map<String, dynamic> m) => PesanChat(
+        id: m['id'] as String,
+        peran: m['peran'] == 'user' ? Peran.user : Peran.bot,
+        isi: m['isi'] as String,
+        payload: (m['payload'] as Map?)?.cast<String, dynamic>(),
+        dibuat: DateTime.parse(m['created_at'] as String),
+      );
+}

@@ -6,7 +6,7 @@ import 'repo_keuangan.dart';
 enum StatusMuat { memuat, siap, gagal }
 
 /// Menyimpan data keuangan pengguna di memori dan memberi tahu layar saat data berubah.
-/// Beranda dan halaman Transaksi membaca dari sini, jadi angkanya selalu sama.
+/// Beranda, Transaksi, dan Chat membaca dari sini, jadi angkanya selalu sama.
 class TokoKeuangan extends ChangeNotifier {
   TokoKeuangan(this.repo);
 
@@ -15,10 +15,12 @@ class TokoKeuangan extends ChangeNotifier {
   StatusMuat status = StatusMuat.memuat;
   String nama = '';
   List<Kategori> kategori = const [];
+  List<KataKunci> kataKunci = const [];
   List<Dompet> dompet = const [];
 
   /// Urut dari yang terbaru (tanggal, lalu waktu dibuat).
   List<Transaksi> transaksi = const [];
+  List<Transfer> transfer = const [];
 
   Future<void> muat() async {
     status = StatusMuat.memuat;
@@ -27,13 +29,17 @@ class TokoKeuangan extends ChangeNotifier {
       final hasil = await Future.wait([
         repo.ambilNama(),
         repo.ambilKategori(),
+        repo.ambilKataKunci(),
         repo.ambilDompet(),
         repo.ambilTransaksi(),
+        repo.ambilTransfer(),
       ]);
       nama = hasil[0] as String;
       kategori = hasil[1] as List<Kategori>;
-      dompet = hasil[2] as List<Dompet>;
-      transaksi = hasil[3] as List<Transaksi>;
+      kataKunci = hasil[2] as List<KataKunci>;
+      dompet = hasil[3] as List<Dompet>;
+      transaksi = hasil[4] as List<Transaksi>;
+      transfer = hasil[5] as List<Transfer>;
       status = StatusMuat.siap;
     } catch (_) {
       status = StatusMuat.gagal;
@@ -41,15 +47,28 @@ class TokoKeuangan extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Muat ulang transaksi saja (setelah tambah/ubah/hapus). Error diteruskan ke pemanggil.
+  // Muat ulang sebagian data setelah berubah. Error diteruskan ke pemanggil.
   Future<void> _segarkanTransaksi() async {
     transaksi = await repo.ambilTransaksi();
     notifyListeners();
   }
 
-  Future<void> tambah(DraftTransaksi d) async {
-    await repo.tambah(d);
+  Future<void> _segarkanDompet() async {
+    dompet = await repo.ambilDompet();
+    notifyListeners();
+  }
+
+  Future<void> _segarkanTransfer() async {
+    transfer = await repo.ambilTransfer();
+    notifyListeners();
+  }
+
+  // ---------------- Transaksi ----------------
+
+  Future<String> tambah(DraftTransaksi d, {String sumber = 'manual', String? pesanChatId}) async {
+    final id = await repo.tambah(d, sumber: sumber, pesanChatId: pesanChatId);
     await _segarkanTransaksi();
+    return id;
   }
 
   Future<void> ubah(String id, DraftTransaksi d) async {
@@ -65,6 +84,56 @@ class TokoKeuangan extends ChangeNotifier {
   Future<void> batalHapus(String id) async {
     await repo.batalHapus(id);
     await _segarkanTransaksi();
+  }
+
+  // ---------------- Kamus kata kunci ----------------
+
+  /// Ingat bahwa [kata] berarti [kategoriId]. Kamus pribadi selalu menang dari kamus bawaan.
+  Future<void> ingatKataKunci(String kata, String kategoriId) async {
+    final k = kata.trim().toLowerCase();
+    if (k.isEmpty || k.length > 40) return;
+    await repo.simpanKataKunci(k, kategoriId);
+    kataKunci = [
+      for (final x in kataKunci)
+        if (!(x.pribadi && x.kata == k)) x,
+      KataKunci(kata: k, kategoriId: kategoriId, pribadi: true),
+    ];
+    notifyListeners();
+  }
+
+  // ---------------- Dompet ----------------
+
+  Future<void> tambahDompet({required String nama, required String tipe, required int saldoAwal}) async {
+    await repo.tambahDompet(nama: nama, tipe: tipe, saldoAwal: saldoAwal);
+    await _segarkanDompet();
+  }
+
+  Future<void> ubahDompet(String id, {required String nama, required String tipe, required int saldoAwal}) async {
+    await repo.ubahDompet(id, nama: nama, tipe: tipe, saldoAwal: saldoAwal);
+    await _segarkanDompet();
+  }
+
+  Future<void> hapusDompet(String id) async {
+    await repo.hapusDompet(id);
+    await _segarkanDompet();
+  }
+
+  // ---------------- Transfer ----------------
+
+  Future<String> tambahTransfer({
+    required String dariId,
+    required String keId,
+    required int nominal,
+    required DateTime tanggal,
+  }) async {
+    final id = await repo.tambahTransfer(dariId: dariId, keId: keId, nominal: nominal, tanggal: tanggal);
+    await _segarkanTransfer();
+    return id;
+  }
+
+  Future<void> hapusTransfer(String id) async {
+    await repo.hapusTransfer(id);
+    await _segarkanTransfer();
   }
 
   // ---------------- Bantuan ----------------
@@ -84,6 +153,15 @@ class TokoKeuangan extends ChangeNotifier {
   }
 
   List<Kategori> kategoriJenis(Jenis j) => kategori.where((k) => k.jenis == j).toList();
+
+  /// Kategori "Lainnya" untuk jenis ini: dipakai kalau kata kunci tidak dikenali.
+  Kategori? kategoriLainnya(Jenis j) {
+    final list = kategoriJenis(j);
+    for (final k in list) {
+      if (k.ikon == 'lain') return k;
+    }
+    return list.isEmpty ? null : list.last;
+  }
 
   /// Kategori diurutkan dari yang paling sering dipakai, supaya pilihan favorit ada di depan.
   List<Kategori> kategoriFavorit(Jenis j) {
@@ -107,17 +185,25 @@ class TokoKeuangan extends ChangeNotifier {
     return dompet.isEmpty ? null : dompet.first.id;
   }
 
-  /// Saldo = saldo awal + pemasukan − pengeluaran. (Transfer antardompet menyusul.)
+  /// Saldo = saldo awal + pemasukan − pengeluaran + transfer masuk − transfer keluar.
   int saldoDompet(String id) {
-    final d = dompetById(id);
-    var saldo = d?.saldoAwal ?? 0;
+    var saldo = dompetById(id)?.saldoAwal ?? 0;
     for (final t in transaksi) {
       if (t.dompetId == id) saldo += t.bertanda;
+    }
+    for (final t in transfer) {
+      if (t.keId == id) saldo += t.nominal;
+      if (t.dariId == id) saldo -= t.nominal;
     }
     return saldo;
   }
 
   int get totalSaldo => dompet.fold(0, (a, d) => a + saldoDompet(d.id));
+
+  /// Banyaknya transaksi dan transfer yang memakai dompet ini.
+  int pemakaianDompet(String id) =>
+      transaksi.where((t) => t.dompetId == id).length +
+      transfer.where((t) => t.dariId == id || t.keId == id).length;
 
   /// Total pemasukan dan pengeluaran pada bulan [acuan].
   ({int masuk, int keluar}) ringkasBulan(DateTime acuan) {
@@ -131,6 +217,21 @@ class TokoKeuangan extends ChangeNotifier {
       }
     }
     return (masuk: masuk, keluar: keluar);
+  }
+
+  /// Total pengeluaran pada tanggal [hari].
+  ({int total, int jumlah}) keluarPadaTanggal(DateTime hari) {
+    var total = 0, jumlah = 0;
+    for (final t in transaksi) {
+      if (t.jenis == Jenis.keluar &&
+          t.tanggal.year == hari.year &&
+          t.tanggal.month == hari.month &&
+          t.tanggal.day == hari.day) {
+        total += t.nominal;
+        jumlah++;
+      }
+    }
+    return (total: total, jumlah: jumlah);
   }
 
   /// Judul baris transaksi: catatan, atau nama kategori kalau catatan kosong.

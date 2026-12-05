@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/model.dart';
 import '../data/toko_keuangan.dart';
+import '../dompet/form_dompet.dart';
 import '../theme.dart';
 import '../transaksi/form_transaksi.dart';
 import '../transaksi/widget_transaksi.dart';
@@ -35,19 +36,31 @@ class BerandaPage extends StatelessWidget {
               const SizedBox(height: 16),
               _KartuSaldo(total: toko.totalSaldo, masuk: bulan.masuk, keluar: bulan.keluar),
               const SizedBox(height: 24),
-              const _Judul('Dompet'),
+              _Judul('Dompet',
+                  aksi: TextButton.icon(
+                    onPressed: () => bukaFormDompet(context, toko),
+                    icon: const Icon(Icons.add),
+                    label: const Text('Dompet'),
+                  )),
               KartuDaftar(children: [
                 for (final d in toko.dompet)
                   ListTile(
                     minTileHeight: 64,
-                    leading: const CircleAvatar(
+                    onTap: () => bukaFormDompet(context, toko, dompet: d),
+                    leading: CircleAvatar(
                       backgroundColor: Warna.mint,
-                      child: Icon(Icons.account_balance_wallet_outlined, color: Warna.utama),
+                      child: Icon(ikonDompet(d.tipe), color: Warna.utama),
                     ),
                     title: Text(d.nama, style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text(d.labelTipe),
-                    trailing: Text(rupiah(toko.saldoDompet(d.id)),
-                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Text(rupiah(toko.saldoDompet(d.id)),
+                            style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                        const Icon(Icons.chevron_right, color: Warna.tinta2),
+                      ],
+                    ),
                   ),
               ]),
               const SizedBox(height: 24),

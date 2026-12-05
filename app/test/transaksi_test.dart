@@ -1,5 +1,4 @@
 import 'package:duitchat/data/model.dart';
-import 'package:duitchat/data/repo_keuangan.dart';
 import 'package:duitchat/data/toko_keuangan.dart';
 import 'package:duitchat/theme.dart';
 import 'package:duitchat/transaksi/form_transaksi.dart';
@@ -9,64 +8,7 @@ import 'package:duitchat/util/format.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
-const _makan = Kategori(id: 'k-makan', nama: 'Makan & Minum', jenis: Jenis.keluar, ikon: 'makan', warna: Color(0xFFB4461A), urutan: 1);
-const _transport = Kategori(id: 'k-trans', nama: 'Transport', jenis: Jenis.keluar, ikon: 'transport', warna: Color(0xFF1D4ED8), urutan: 4);
-const _gaji = Kategori(id: 'k-gaji', nama: 'Gaji', jenis: Jenis.masuk, ikon: 'gaji', warna: Color(0xFF4A7642), urutan: 11);
-const _cash = Dompet(id: 'w-cash', nama: 'Cash', tipe: 'tunai', saldoAwal: 100000);
-const _bca = Dompet(id: 'w-bca', nama: 'BCA', tipe: 'bank', saldoAwal: 0);
-
-Transaksi tx(String id, Jenis j, int n, String kat, String dompet, DateTime tgl, [String desk = '']) => Transaksi(
-      id: id,
-      jenis: j,
-      nominal: n,
-      kategoriId: kat,
-      dompetId: dompet,
-      deskripsi: desk,
-      tanggal: tgl,
-      sumber: 'manual',
-      dibuat: tgl,
-    );
-
-/// Repo palsu di memori: tidak menghubungi Supabase.
-class RepoPalsu implements RepoKeuangan {
-  RepoPalsu(this.data);
-
-  List<Transaksi> data;
-  final dihapus = <String>{};
-  final ditambah = <DraftTransaksi>[];
-  bool gagal = false;
-
-  @override
-  Future<String> ambilNama() async => 'Dika';
-  @override
-  Future<List<Kategori>> ambilKategori() async => [_makan, _transport, _gaji];
-  @override
-  Future<List<Dompet>> ambilDompet() async => [_cash, _bca];
-  @override
-  Future<List<Transaksi>> ambilTransaksi() async => data.where((t) => !dihapus.contains(t.id)).toList();
-
-  @override
-  Future<void> tambah(DraftTransaksi d) async {
-    if (gagal) throw Exception('offline');
-    ditambah.add(d);
-    data = [
-      tx('baru${ditambah.length}', d.jenis, d.nominal, d.kategoriId, d.dompetId, d.tanggal, d.deskripsi),
-      ...data,
-    ];
-  }
-
-  @override
-  Future<void> ubah(String id, DraftTransaksi d) async {
-    data = [
-      for (final t in data) t.id == id ? tx(id, d.jenis, d.nominal, d.kategoriId, d.dompetId, d.tanggal, d.deskripsi) : t,
-    ];
-  }
-
-  @override
-  Future<void> hapus(String id) async => dihapus.add(id);
-  @override
-  Future<void> batalHapus(String id) async => dihapus.remove(id);
-}
+import 'repo_palsu.dart';
 
 void main() {
   group('Format', () {

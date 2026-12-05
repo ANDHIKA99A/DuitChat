@@ -44,7 +44,7 @@ DuitChat/
 
 1. [x] Buat repo: README, `.gitignore`, `.env.example`
 2. [x] Minggu 1: login, tabel database, input manual, halaman Transaksi
-3. [ ] Minggu 2: halaman chat, parser kamus kata kunci, kartu konfirmasi
+3. [x] Minggu 2: halaman chat, parser kamus kata kunci, kartu konfirmasi
 4. [ ] Minggu 3: sambungkan AI untuk kalimat yang tidak dikenali, laporan teks/PDF + diagram
 5. [ ] Minggu 4: celengan kalender, beranda, rapikan UI, screenshot, rilis APK
 

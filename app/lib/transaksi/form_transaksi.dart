@@ -11,12 +11,18 @@ enum HasilForm { disimpan, dihapus }
 /// Batas atas nominal supaya salah ketik (mis. kelebihan nol) tertangkap.
 const nominalMaksimal = 999999999999;
 
+/// Menyimpan isi form dengan cara lain (dipakai chat: simpan draf sebagai transaksi dari chat).
+typedef SimpanTransaksi = Future<void> Function(DraftTransaksi d);
+
 /// Membuka form dari bawah layar. [awal] diisi untuk mengubah transaksi yang sudah ada.
+/// [isiAwal] + [onSimpan] dipakai chat untuk mengedit draf sebelum disimpan.
 Future<void> bukaFormTransaksi(
   BuildContext context,
   TokoKeuangan toko, {
   Transaksi? awal,
   Jenis jenis = Jenis.keluar,
+  DraftTransaksi? isiAwal,
+  SimpanTransaksi? onSimpan,
 }) async {
   final messenger = ScaffoldMessenger.of(context);
   final hasil = await showModalBottomSheet<HasilForm>(
@@ -25,7 +31,13 @@ Future<void> bukaFormTransaksi(
     useSafeArea: true,
     showDragHandle: true,
     backgroundColor: Colors.white,
-    builder: (_) => FormTransaksi(toko: toko, awal: awal, jenisAwal: awal?.jenis ?? jenis),
+    builder: (_) => FormTransaksi(
+      toko: toko,
+      awal: awal,
+      jenisAwal: awal?.jenis ?? isiAwal?.jenis ?? jenis,
+      isiAwal: isiAwal,
+      onSimpan: onSimpan,
+    ),
   );
   if (hasil == HasilForm.disimpan) {
     messenger.showSnackBar(SnackBar(content: Text(awal == null ? 'Transaksi dicatat.' : 'Perubahan disimpan.')));
@@ -47,11 +59,13 @@ Future<void> bukaFormTransaksi(
 }
 
 class FormTransaksi extends StatefulWidget {
-  const FormTransaksi({super.key, required this.toko, required this.jenisAwal, this.awal});
+  const FormTransaksi({super.key, required this.toko, required this.jenisAwal, this.awal, this.isiAwal, this.onSimpan});
 
   final TokoKeuangan toko;
   final Jenis jenisAwal;
   final Transaksi? awal;
+  final DraftTransaksi? isiAwal;
+  final SimpanTransaksi? onSimpan;
 
   @override
   State<FormTransaksi> createState() => _FormTransaksiState();
@@ -59,12 +73,17 @@ class FormTransaksi extends StatefulWidget {
 
 class _FormTransaksiState extends State<FormTransaksi> {
   final _form = GlobalKey<FormState>();
-  late final _nominal = TextEditingController(text: widget.awal == null ? '' : angkaRibuan(widget.awal!.nominal));
-  late final _catatan = TextEditingController(text: widget.awal?.deskripsi ?? '');
+  late final _nominal = TextEditingController(text: _nominalAwal == null ? '' : angkaRibuan(_nominalAwal!));
+  late final _catatan = TextEditingController(text: widget.awal?.deskripsi ?? widget.isiAwal?.deskripsi ?? '');
   late Jenis _jenis = widget.jenisAwal;
-  late String? _kategoriId = widget.awal?.kategoriId;
-  late String? _dompetId = widget.awal?.dompetId ?? widget.toko.dompetDefault();
-  late DateTime _tanggal = widget.awal?.tanggal ?? hariIni();
+  late String? _kategoriId = widget.awal?.kategoriId ?? widget.isiAwal?.kategoriId;
+  late String? _dompetId = _dompetValid(widget.awal?.dompetId ?? widget.isiAwal?.dompetId) ?? widget.toko.dompetDefault();
+  late DateTime _tanggal = widget.awal?.tanggal ?? widget.isiAwal?.tanggal ?? hariIni();
+
+  int? get _nominalAwal => widget.awal?.nominal ?? widget.isiAwal?.nominal;
+
+  /// Dompet yang sudah dihapus tidak bisa dipilih di dropdown.
+  String? _dompetValid(String? id) => id != null && widget.toko.dompetById(id) != null ? id : null;
   bool _memproses = false;
   String? _error;
 
@@ -109,7 +128,9 @@ class _FormTransaksiState extends State<FormTransaksi> {
     );
     setState(() => _memproses = true);
     try {
-      if (_ubah) {
+      if (widget.onSimpan != null) {
+        await widget.onSimpan!(draft);
+      } else if (_ubah) {
         await widget.toko.ubah(widget.awal!.id, draft);
       } else {
         await widget.toko.tambah(draft);
@@ -172,7 +193,7 @@ class _FormTransaksiState extends State<FormTransaksi> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(_ubah ? 'Detail transaksi' : 'Catat transaksi',
+              Text(_ubah ? 'Detail transaksi' : widget.isiAwal != null ? 'Cek sebelum disimpan' : 'Catat transaksi',
                   style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Warna.tinta)),
               const SizedBox(height: 14),
               SegmentedButton<Jenis>(
