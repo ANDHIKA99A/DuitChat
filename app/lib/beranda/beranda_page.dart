@@ -1,161 +1,179 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
-import '../auth/layanan_auth.dart';
+import '../data/model.dart';
+import '../data/toko_keuangan.dart';
 import '../theme.dart';
+import '../transaksi/form_transaksi.dart';
+import '../transaksi/widget_transaksi.dart';
+import '../util/format.dart';
 
-/// Format rupiah sederhana: 1500000 -> Rp1.500.000
-String rupiah(num n) {
-  final s = n.round().abs().toString();
-  final buf = StringBuffer();
-  for (var i = 0; i < s.length; i++) {
-    if (i > 0 && (s.length - i) % 3 == 0) buf.write('.');
-    buf.write(s[i]);
-  }
-  return '${n < 0 ? '-' : ''}Rp$buf';
-}
+export '../util/format.dart' show rupiah;
 
-/// Beranda sementara setelah login. Diganti beranda lengkap (gaya prototipe) di langkah berikutnya.
-class BerandaPage extends StatefulWidget {
-  const BerandaPage({super.key, required this.layanan});
+/// Beranda: total saldo, pemasukan/pengeluaran bulan ini, dompet, dan transaksi terakhir.
+/// Versi lengkap seperti prototipe (aset, celengan, Mode AI) menyusul di Minggu 4.
+class BerandaPage extends StatelessWidget {
+  const BerandaPage({super.key, required this.toko, required this.onLihatSemua});
 
-  final LayananAuth layanan;
-
-  @override
-  State<BerandaPage> createState() => _BerandaPageState();
-}
-
-class _BerandaPageState extends State<BerandaPage> {
-  late Future<_DataBeranda> _data = _muat();
-
-  Future<_DataBeranda> _muat() async {
-    final db = Supabase.instance.client;
-    final uid = db.auth.currentUser!.id;
-    final profil = await db.from('profiles').select('nama').eq('id', uid).maybeSingle();
-    final dompet = await db.from('wallets').select('nama, tipe, saldo_awal').order('created_at');
-    final jmlKategori = await db.from('categories').select('id').count(CountOption.exact);
-    return _DataBeranda(
-      nama: (profil?['nama'] as String?) ?? '',
-      dompet: List<Map<String, dynamic>>.from(dompet),
-      jumlahKategori: jmlKategori.count,
-    );
-  }
-
-  Future<void> _keluar() async {
-    try {
-      await widget.layanan.keluar();
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Gagal keluar. Cek koneksi internet, lalu coba lagi.')),
-        );
-      }
-    }
-  }
+  final TokoKeuangan toko;
+  final VoidCallback onLihatSemua;
 
   @override
   Widget build(BuildContext context) {
-    final email = Supabase.instance.client.auth.currentUser?.email ?? '';
-    return Scaffold(
-      appBar: AppBar(
-        backgroundColor: Warna.utama,
-        foregroundColor: Colors.white,
-        title: const Text('DuitChat', style: TextStyle(fontWeight: FontWeight.w800)),
-        actions: [
-          TextButton.icon(
-            onPressed: _keluar,
-            style: TextButton.styleFrom(foregroundColor: Colors.white),
-            icon: const Icon(Icons.logout),
-            label: const Text('Keluar'),
-          ),
-        ],
-      ),
-      body: FutureBuilder<_DataBeranda>(
-        future: _data,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          if (snap.hasError) {
-            return Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  const Text('Data belum bisa dimuat. Cek koneksi internet.', textAlign: TextAlign.center),
-                  const SizedBox(height: 12),
-                  FilledButton(
-                    onPressed: () => setState(() => _data = _muat()),
-                    child: const Text('Coba lagi'),
-                  ),
-                ],
-              ),
-            );
-          }
-          final d = snap.data!;
-          return ListView(
-            padding: const EdgeInsets.all(20),
+    return ListenableBuilder(
+      listenable: toko,
+      builder: (context, _) {
+        final bulan = toko.ringkasBulan(hariIni());
+        final terakhir = toko.transaksi.take(5).toList();
+        return RefreshIndicator(
+          onRefresh: toko.muat,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
-              Text(d.nama.isEmpty ? 'Halo!' : 'Halo, ${d.nama}!',
-                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 4),
-              Text('Masuk sebagai $email', style: const TextStyle(color: Warna.tinta2)),
-              const SizedBox(height: 24),
-              const Text('Dompet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800)),
-              const SizedBox(height: 8),
-              Card(
-                color: Colors.white,
-                elevation: 0,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  side: const BorderSide(color: Warna.garis),
-                ),
-                child: Column(
-                  children: [
-                    for (final w in d.dompet)
-                      ListTile(
-                        leading: const CircleAvatar(
-                          backgroundColor: Warna.mint,
-                          child: Icon(Icons.account_balance_wallet_outlined, color: Warna.utama),
-                        ),
-                        title: Text(w['nama'] as String, style: const TextStyle(fontWeight: FontWeight.w700)),
-                        subtitle: Text(_labelTipe(w['tipe'] as String)),
-                        trailing: Text(rupiah(w['saldo_awal'] as num),
-                            style: const TextStyle(fontWeight: FontWeight.w800)),
-                      ),
-                  ],
-                ),
-              ),
+              Text(toko.nama.isEmpty ? 'Halo!' : 'Halo, ${toko.nama}!',
+                  style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Warna.tinta)),
+              Text(tanggalPanjang(hariIni()), style: const TextStyle(color: Warna.tinta2)),
               const SizedBox(height: 16),
-              Text('${d.jumlahKategori} kategori siap dipakai.', style: const TextStyle(color: Warna.tinta2)),
+              _KartuSaldo(total: toko.totalSaldo, masuk: bulan.masuk, keluar: bulan.keluar),
               const SizedBox(height: 24),
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(color: Warna.mint, borderRadius: BorderRadius.circular(14)),
-                child: const Text(
-                  'Ini beranda sementara untuk memastikan login dan database berjalan. '
-                  'Beranda lengkap seperti prototipe dibuat di langkah berikutnya.',
-                ),
-              ),
+              const _Judul('Dompet'),
+              KartuDaftar(children: [
+                for (final d in toko.dompet)
+                  ListTile(
+                    minTileHeight: 64,
+                    leading: const CircleAvatar(
+                      backgroundColor: Warna.mint,
+                      child: Icon(Icons.account_balance_wallet_outlined, color: Warna.utama),
+                    ),
+                    title: Text(d.nama, style: const TextStyle(fontWeight: FontWeight.w700)),
+                    subtitle: Text(d.labelTipe),
+                    trailing: Text(rupiah(toko.saldoDompet(d.id)),
+                        style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                  ),
+              ]),
+              const SizedBox(height: 24),
+              _Judul('Transaksi terakhir',
+                  aksi: terakhir.isEmpty ? null : TextButton(onPressed: onLihatSemua, child: const Text('Lihat semua'))),
+              if (terakhir.isEmpty)
+                KotakKosong(
+                  judul: 'Belum ada transaksi',
+                  teks: 'Catat pengeluaran atau pemasukan pertamamu. Saldo dompet ikut terhitung otomatis.',
+                  aksi: FilledButton.tonal(
+                    onPressed: () => bukaFormTransaksi(context, toko),
+                    child: const Text('Catat transaksi'),
+                  ),
+                )
+              else
+                KartuDaftar(children: [
+                  for (final t in terakhir)
+                    BarisTransaksi(
+                      toko: toko,
+                      transaksi: t,
+                      tampilkanTanggal: true,
+                      onTap: () => bukaFormTransaksi(context, toko, awal: t),
+                    ),
+                ]),
             ],
-          );
-        },
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _Judul extends StatelessWidget {
+  const _Judul(this.teks, {this.aksi});
+
+  final String teks;
+  final Widget? aksi;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(teks, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: Warna.tinta)),
+          ),
+          ?aksi,
+        ],
       ),
     );
   }
-
-  static String _labelTipe(String t) => switch (t) {
-        'tunai' => 'Tunai',
-        'bank' => 'Bank',
-        'ewallet' => 'E-wallet',
-        _ => t,
-      };
 }
 
-class _DataBeranda {
-  _DataBeranda({required this.nama, required this.dompet, required this.jumlahKategori});
+/// Kartu hijau sage: total saldo semua dompet, plus masuk/keluar bulan ini.
+class _KartuSaldo extends StatelessWidget {
+  const _KartuSaldo({required this.total, required this.masuk, required this.keluar});
 
-  final String nama;
-  final List<Map<String, dynamic>> dompet;
-  final int jumlahKategori;
+  final int total;
+  final int masuk;
+  final int keluar;
+
+  @override
+  Widget build(BuildContext context) {
+    const terang = Color(0xFFF0F6EC);
+    return Container(
+      padding: const EdgeInsets.fromLTRB(18, 18, 18, 14),
+      decoration: BoxDecoration(color: Warna.utama, borderRadius: BorderRadius.circular(24)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text('Total saldo dompet', style: TextStyle(color: terang)),
+          const SizedBox(height: 4),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(rupiah(total),
+                style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
+          ),
+          const SizedBox(height: 14),
+          Row(
+            children: [
+              Expanded(child: _Mini(label: 'Masuk ${namaBulan(hariIni()).split(' ').first}', nilai: masuk, jenis: Jenis.masuk)),
+              const SizedBox(width: 10),
+              Expanded(child: _Mini(label: 'Keluar ${namaBulan(hariIni()).split(' ').first}', nilai: keluar, jenis: Jenis.keluar)),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Mini extends StatelessWidget {
+  const _Mini({required this.label, required this.nilai, required this.jenis});
+
+  final String label;
+  final int nilai;
+  final Jenis jenis;
+
+  @override
+  Widget build(BuildContext context) {
+    final masuk = jenis == Jenis.masuk;
+    return Container(
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(16)),
+      child: Row(
+        children: [
+          Icon(masuk ? Icons.south_west : Icons.north_east, size: 18, color: masuk ? Warna.utama : Warna.merah),
+          const SizedBox(width: 6),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 12, color: Warna.tinta2)),
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Text(rupiah(nilai),
+                      style: const TextStyle(fontWeight: FontWeight.w800, color: Warna.tinta)),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

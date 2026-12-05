@@ -1,0 +1,145 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../util/format.dart';
+
+enum Jenis {
+  keluar('Pengeluaran'),
+  masuk('Pemasukan');
+
+  const Jenis(this.label);
+  final String label;
+
+  static Jenis dari(String s) => s == 'masuk' ? Jenis.masuk : Jenis.keluar;
+}
+
+class Kategori {
+  const Kategori({
+    required this.id,
+    required this.nama,
+    required this.jenis,
+    required this.ikon,
+    required this.warna,
+    required this.urutan,
+  });
+
+  final String id;
+  final String nama;
+  final Jenis jenis;
+  final String ikon;
+  final Color warna;
+  final int urutan;
+
+  factory Kategori.dariMap(Map<String, dynamic> m) => Kategori(
+        id: m['id'] as String,
+        nama: m['nama'] as String,
+        jenis: Jenis.dari(m['jenis'] as String),
+        ikon: (m['ikon'] as String?) ?? 'lain',
+        warna: _warnaHex(m['warna'] as String?),
+        urutan: (m['urutan'] as num?)?.toInt() ?? 0,
+      );
+
+  static Color _warnaHex(String? hex) {
+    if (hex == null || hex.length != 7) return const Color(0xFF6B7280);
+    return Color(int.parse('FF${hex.substring(1)}', radix: 16));
+  }
+}
+
+class Dompet {
+  const Dompet({required this.id, required this.nama, required this.tipe, required this.saldoAwal});
+
+  final String id;
+  final String nama;
+  final String tipe; // tunai, bank, ewallet
+  final int saldoAwal;
+
+  String get labelTipe => switch (tipe) {
+        'tunai' => 'Tunai',
+        'bank' => 'Bank',
+        'ewallet' => 'E-wallet',
+        _ => tipe,
+      };
+
+  factory Dompet.dariMap(Map<String, dynamic> m) => Dompet(
+        id: m['id'] as String,
+        nama: m['nama'] as String,
+        tipe: m['tipe'] as String,
+        saldoAwal: (m['saldo_awal'] as num).toInt(),
+      );
+}
+
+/// Isi form transaksi: dipakai untuk tambah maupun ubah.
+class DraftTransaksi {
+  const DraftTransaksi({
+    required this.jenis,
+    required this.nominal,
+    required this.kategoriId,
+    required this.dompetId,
+    required this.deskripsi,
+    required this.tanggal,
+  });
+
+  final Jenis jenis;
+  final int nominal;
+  final String kategoriId;
+  final String dompetId;
+  final String deskripsi;
+  final DateTime tanggal;
+
+  Map<String, dynamic> keMap() => {
+        'jenis': jenis.name,
+        'nominal': nominal,
+        'category_id': kategoriId,
+        'wallet_id': dompetId,
+        'deskripsi': deskripsi.trim(),
+        'tanggal': tanggalISO(tanggal),
+      };
+}
+
+class Transaksi {
+  const Transaksi({
+    required this.id,
+    required this.jenis,
+    required this.nominal,
+    required this.kategoriId,
+    required this.dompetId,
+    required this.deskripsi,
+    required this.tanggal,
+    required this.sumber,
+    required this.dibuat,
+  });
+
+  final String id;
+  final Jenis jenis;
+  final int nominal;
+  final String kategoriId;
+  final String dompetId;
+  final String deskripsi;
+  final DateTime tanggal;
+  final String sumber; // manual, chat, notif_bank, struk
+  final DateTime dibuat;
+
+  /// Nominal bertanda: pemasukan positif, pengeluaran negatif.
+  int get bertanda => jenis == Jenis.masuk ? nominal : -nominal;
+
+  String get labelSumber => switch (sumber) {
+        'manual' => 'Input manual',
+        'chat' => 'Chat',
+        'notif_bank' => 'Notifikasi bank',
+        'struk' => 'Scan struk',
+        _ => sumber,
+      };
+
+  static const kolom = 'id, jenis, nominal, category_id, wallet_id, deskripsi, tanggal, sumber, created_at';
+
+  factory Transaksi.dariMap(Map<String, dynamic> m) => Transaksi(
+        id: m['id'] as String,
+        jenis: Jenis.dari(m['jenis'] as String),
+        nominal: (m['nominal'] as num).toInt(),
+        kategoriId: m['category_id'] as String,
+        dompetId: m['wallet_id'] as String,
+        deskripsi: (m['deskripsi'] as String?) ?? '',
+        tanggal: bacaTanggalISO(m['tanggal'] as String),
+        sumber: (m['sumber'] as String?) ?? 'manual',
+        dibuat: DateTime.parse(m['created_at'] as String),
+      );
+}

@@ -11,6 +11,10 @@ class Warna {
   static const merah = Color(0xFFB42318);
   static const merahLembut = Color(0xFFFDE8E4);
   static const mint = Color(0xFFE3EEDC);
+  static const mint2 = Color(0xFFF1F6EE);
+  static const garisMint = Color(0xFFC5D9BB);
+  static const peach2 = Color(0xFFFFF3EA);
+  static const garisPeach = Color(0xFFF6C6A7);
 }
 
 ThemeData temaDuitChat() {

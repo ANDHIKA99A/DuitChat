@@ -1,6 +1,6 @@
 {
-    "name": "duitchat",
-    "short_name": "duitchat",
+    "name": "DuitChat",
+    "short_name": "DuitChat",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",

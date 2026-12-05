@@ -25,6 +25,10 @@ class DuitChatApp extends StatelessWidget {
       title: 'DuitChat',
       debugShowCheckedModeBanner: false,
       theme: temaDuitChat(),
+      // Bahasa Indonesia untuk kalender, tombol bawaan, dsb.
+      locale: const Locale('id'),
+      supportedLocales: const [Locale('id')],
+      localizationsDelegates: GlobalMaterialLocalizations.delegates,
       home: AppConfig.isLengkap ? const AuthGate() : const ConfigKurangPage(),
     );
   }
