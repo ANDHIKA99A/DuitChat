@@ -22,4 +22,9 @@ desktop.ini
 .vscode/
 .idea/
 
-# Aturan khusus Flutter atau Laravel ditambah setelah teknologinya dipilih.
+# Kunci tanda tangan APK rilis: rahasia, jangan di-commit
+*.jks
+*.keystore
+key.properties
+
+# Aturan khusus Flutter ada di app/.gitignore

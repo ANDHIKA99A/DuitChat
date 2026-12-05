@@ -32,6 +32,7 @@ Alasan desain dan batasan prototipe ada di [prototype/CATATAN-DESAIN.md](prototy
 
 ```
 DuitChat/
+├── app/                Aplikasi Flutter (Android)
 ├── prototype/          Prototipe tampilan (HTML + server statis kecil)
 ├── .env.example        Contoh variabel lingkungan (salin jadi .env)
 └── README.md
@@ -45,7 +46,16 @@ DuitChat/
 4. [ ] Minggu 3: sambungkan AI untuk kalimat yang tidak dikenali, laporan teks/PDF + diagram
 5. [ ] Minggu 4: celengan kalender, beranda, rapikan UI, screenshot, rilis APK
 
-Teknologi aplikasi utama (Flutter atau Laravel) **belum diputuskan**.
+## Teknologi
+
+| Bagian | Pilihan |
+| --- | --- |
+| Aplikasi (Android) | [Flutter](https://flutter.dev) (bahasa Dart) |
+| Database, login, penyimpanan | [Supabase](https://supabase.com) (PostgreSQL + Auth) |
+| Pemanggilan AI | Supabase Edge Function, supaya API key tidak ada di aplikasi |
+| Diagram & PDF | `fl_chart` dan paket `pdf` |
+
+Flutter dipilih karena target utamanya HP Android, rencananya merilis APK, dan fitur deteksi notifikasi bank (versi 2) hanya bisa dibuat di aplikasi Android asli.
 
 ## Keamanan
 
