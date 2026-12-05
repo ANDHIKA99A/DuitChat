@@ -162,6 +162,59 @@ class RepoPalsu implements RepoKeuangan {
     chat = [for (final p in chat) p.id == id ? p.denganPayload(payload) : p];
   }
 
+  List<Celengan> celengan = [];
+  List<Setoran> setoran = [];
+
+  @override
+  Future<List<Celengan>> ambilCelengan() async => [...celengan];
+  @override
+  Future<List<Setoran>> ambilSetoran() async => [...setoran];
+
+  @override
+  Future<void> tambahCelengan({required String nama, required int target, required int harian, required DateTime mulai}) async {
+    _cekGagal();
+    celengan = [...celengan, Celengan(id: _id('c'), nama: nama.trim(), target: target, harian: harian, mulai: mulai, dibuat: mulai)];
+  }
+
+  @override
+  Future<void> ubahCelengan(String id,
+      {required String nama, required int target, required int harian, required DateTime mulai}) async {
+    _cekGagal();
+    celengan = [
+      for (final c in celengan)
+        c.id == id ? Celengan(id: id, nama: nama.trim(), target: target, harian: harian, mulai: mulai, dibuat: c.dibuat) : c,
+    ];
+  }
+
+  @override
+  Future<void> hapusCelengan(String id) async {
+    _cekGagal();
+    celengan = celengan.where((c) => c.id != id).toList();
+    setoran = setoran.where((s) => s.celenganId != id).toList();
+  }
+
+  @override
+  Future<String> tambahSetoran({
+    required String celenganId,
+    required String dompetId,
+    required int nominal,
+    required DateTime tanggal,
+  }) async {
+    _cekGagal();
+    final id = _id('s');
+    setoran = [
+      ...setoran,
+      Setoran(id: id, celenganId: celenganId, dompetId: dompetId, tanggal: tanggal, nominal: nominal, dibuat: tanggal),
+    ];
+    return id;
+  }
+
+  @override
+  Future<void> hapusSetoran(String id) async {
+    _cekGagal();
+    setoran = setoran.where((s) => s.id != id).toList();
+  }
+
   @override
   Future<void> hapusRiwayatChat() async {
     _cekGagal();
@@ -175,6 +228,8 @@ class RepoPalsu implements RepoKeuangan {
     dihapus.clear();
     transfer = [];
     chat = [];
+    celengan = [];
+    setoran = [];
     dompet = [for (final d in dompet) Dompet(id: d.id, nama: d.nama, tipe: d.tipe, saldoAwal: 0)];
   }
 }

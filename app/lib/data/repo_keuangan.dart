@@ -41,6 +41,21 @@ abstract class RepoKeuangan {
   Future<PesanChat> tambahChat({required Peran peran, required String isi, String? intent, Map<String, dynamic>? payload});
   Future<void> ubahPayloadChat(String id, Map<String, dynamic> payload);
 
+  Future<List<Celengan>> ambilCelengan();
+  Future<List<Setoran>> ambilSetoran();
+  Future<void> tambahCelengan({required String nama, required int target, required int harian, required DateTime mulai});
+  Future<void> ubahCelengan(String id, {required String nama, required int target, required int harian, required DateTime mulai});
+
+  /// Setorannya ikut terhapus, jadi uangnya kembali ke dompet asal.
+  Future<void> hapusCelengan(String id);
+  Future<String> tambahSetoran({
+    required String celenganId,
+    required String dompetId,
+    required int nominal,
+    required DateTime tanggal,
+  });
+  Future<void> hapusSetoran(String id);
+
   /// Hapus semua pesan chat. Transaksi yang dicatat lewat chat tetap ada.
   Future<void> hapusRiwayatChat();
 
@@ -218,6 +233,69 @@ class RepoSupabase implements RepoKeuangan {
   @override
   Future<void> ubahPayloadChat(String id, Map<String, dynamic> payload) =>
       _db.from('chat_messages').update({'payload': payload}).eq('id', id);
+
+  // ---------------- Celengan ----------------
+
+  @override
+  Future<List<Celengan>> ambilCelengan() async {
+    final rows = await _db.from('savings_goals').select(Celengan.kolom).order('created_at');
+    return rows.map(Celengan.dariMap).toList();
+  }
+
+  @override
+  Future<List<Setoran>> ambilSetoran() async {
+    final rows = await _semuaHalaman(
+      (a, b) => _db.from('savings_deposits').select(Setoran.kolom).order('tanggal').order('created_at').range(a, b),
+    );
+    return rows.map(Setoran.dariMap).toList();
+  }
+
+  Map<String, dynamic> _mapCelengan(String nama, int target, int harian, DateTime mulai) {
+    final c = Celengan(id: '', nama: nama, target: target, harian: harian, mulai: mulai, dibuat: mulai);
+    return {
+      'nama': nama.trim(),
+      'target_total': target,
+      'nominal_harian': harian,
+      'tanggal_mulai': tanggalISO(mulai),
+      'tanggal_target': tanggalISO(c.sampai),
+    };
+  }
+
+  @override
+  Future<void> tambahCelengan({required String nama, required int target, required int harian, required DateTime mulai}) =>
+      _db.from('savings_goals').insert({..._mapCelengan(nama, target, harian, mulai), 'user_id': _uid});
+
+  @override
+  Future<void> ubahCelengan(String id,
+          {required String nama, required int target, required int harian, required DateTime mulai}) =>
+      _db.from('savings_goals').update(_mapCelengan(nama, target, harian, mulai)).eq('id', id);
+
+  @override
+  Future<void> hapusCelengan(String id) => _db.from('savings_goals').delete().eq('id', id);
+
+  @override
+  Future<String> tambahSetoran({
+    required String celenganId,
+    required String dompetId,
+    required int nominal,
+    required DateTime tanggal,
+  }) async {
+    final row = await _db
+        .from('savings_deposits')
+        .insert({
+          'user_id': _uid,
+          'goal_id': celenganId,
+          'wallet_id': dompetId,
+          'nominal': nominal,
+          'tanggal': tanggalISO(tanggal),
+        })
+        .select('id')
+        .single();
+    return row['id'] as String;
+  }
+
+  @override
+  Future<void> hapusSetoran(String id) => _db.from('savings_deposits').delete().eq('id', id);
 
   // Satu panggilan fungsi database (migrasi 005): semua terhapus sekaligus atau tidak sama sekali.
   @override

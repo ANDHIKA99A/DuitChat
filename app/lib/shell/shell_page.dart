@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../auth/layanan_auth.dart';
 import '../beranda/beranda_page.dart';
+import '../celengan/celengan_page.dart';
 import '../chat/chat_page.dart';
 import '../chat/jago.dart';
 import '../chat/layanan_ai.dart';
@@ -15,12 +16,11 @@ import '../transaksi/form_transaksi.dart';
 import '../transaksi/transaksi_page.dart';
 import 'dialog_data.dart';
 
-enum Tab { beranda, chat, transaksi }
+enum Tab { beranda, transaksi, chat, celengan }
 
 enum _Menu { hapusChat, reset, keluar }
 
-/// Kerangka setelah login: menu bawah Beranda · Chat · Transaksi.
-/// Menu Celengan dan Lainnya ditambahkan saat fiturnya sudah dibuat.
+/// Kerangka setelah login: menu bawah Beranda · Transaksi · Chat · Celengan (Chat di tengah, seperti prototipe).
 class ShellPage extends StatefulWidget {
   const ShellPage({super.key, required this.layanan, this.repo, this.ai});
 
@@ -110,6 +110,7 @@ class _ShellPageState extends State<ShellPage> {
     final judul = switch (_tab) {
       Tab.beranda => const Text('DuitChat'),
       Tab.transaksi => const Text('Transaksi'),
+      Tab.celengan => const Text('Celengan'),
       Tab.chat => const Row(
           mainAxisSize: MainAxisSize.min,
           children: [
@@ -132,7 +133,7 @@ class _ShellPageState extends State<ShellPage> {
       titleTextStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Warna.tinta),
       title: judul,
       actions: [
-        if (_tab != Tab.transaksi)
+        if (_tab == Tab.beranda || _tab == Tab.chat)
           PopupMenuButton<_Menu>(
             tooltip: 'Menu lainnya',
             onSelected: _pilihMenu,
@@ -170,7 +171,7 @@ class _ShellPageState extends State<ShellPage> {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: _appBar(),
-      floatingActionButton: _tab == Tab.chat
+      floatingActionButton: _tab == Tab.chat || _tab == Tab.celengan
           ? null
           : FloatingActionButton.extended(
               onPressed: _catatManual,
@@ -182,17 +183,18 @@ class _ShellPageState extends State<ShellPage> {
       body: ListenableBuilder(
         listenable: _toko,
         // Tab-tab diberikan sebagai `child`: saat data berubah, kerangka ini tidak membangun ulang
-        // ketiganya. Tiap tab sudah mendengarkan perubahan datanya sendiri.
+        // semuanya. Tiap tab sudah mendengarkan perubahan datanya sendiri.
         child: IndexedStack(
           index: _tab.index,
           children: [
             BerandaPage(toko: _toko, onLihatSemua: () => _pindah(Tab.transaksi)),
-            _chatPernahDibuka ? ChatPage(chat: _chat) : const SizedBox.shrink(),
             TransaksiPage(
               toko: _toko,
               jenis: _jenisTransaksi,
               onGantiJenis: (j) => setState(() => _jenisTransaksi = j),
             ),
+            _chatPernahDibuka ? ChatPage(chat: _chat) : const SizedBox.shrink(),
+            CelenganPage(toko: _toko),
           ],
         ),
         builder: (context, tab) {
@@ -229,15 +231,20 @@ class _ShellPageState extends State<ShellPage> {
             label: 'Beranda',
           ),
           NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined),
+            selectedIcon: Icon(Icons.receipt_long),
+            label: 'Transaksi',
+          ),
+          NavigationDestination(
             icon: Jago(ukuran: 34),
             selectedIcon: Jago(ukuran: 34, senang: true),
             label: 'Chat',
             tooltip: 'Chat dengan Jago',
           ),
           NavigationDestination(
-            icon: Icon(Icons.receipt_long_outlined),
-            selectedIcon: Icon(Icons.receipt_long),
-            label: 'Transaksi',
+            icon: Icon(Icons.savings_outlined),
+            selectedIcon: Icon(Icons.savings),
+            label: 'Celengan',
           ),
         ],
       ),

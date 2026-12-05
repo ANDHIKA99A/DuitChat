@@ -15,6 +15,11 @@ class Warna {
   static const garisMint = Color(0xFFC5D9BB);
   static const peach2 = Color(0xFFFFF3EA);
   static const garisPeach = Color(0xFFF6C6A7);
+
+  // Aksen kuning: hanya untuk uang yang terkumpul (coretan kalender, ujung progress celengan).
+  static const kuning = Color(0xFFF2B53A);
+  static const kuningGelap = Color(0xFFC98A12);
+  static const jalur = Color(0xFFE6EBE1);
 }
 
 ThemeData temaDuitChat() {

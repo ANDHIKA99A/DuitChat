@@ -174,6 +174,16 @@ class JawabanLaporan extends Jawaban {
   final Periode periode;
 }
 
+/// "nabung 10k", "nabung 20rb hp baru pakai gopay". Target celengannya dipilih oleh pengendali chat.
+class JawabanNabung extends Jawaban {
+  const JawabanNabung({required this.nominal, required this.tanggal, required this.dompetId}) : super('nabung');
+  final int nominal;
+  final DateTime tanggal;
+
+  /// Dompet yang disebut di kalimat, atau `null` (pakai dompet bawaan).
+  final String? dompetId;
+}
+
 class JawabanTeks extends Jawaban {
   const JawabanTeks(this.teks, {String intent = 'lainnya', this.saran = const [], this.bingung = false})
       : super(intent);
@@ -193,6 +203,7 @@ const contohKalimat = [
   'kemarin makan siang 32rb',
   'transfer 100k dari bca ke gopay',
   'laporan bulan ini',
+  'nabung 10k',
 ];
 
 const contohPertanyaan = [
@@ -463,16 +474,19 @@ class ParserChat {
     }
     final tgl = bacaTanggal(t);
     final nominal = bacaNominal(tgl != null ? t.replaceFirst(tgl.mentah, ' ') : t);
+    // Dicek sebelum isi saldo, supaya "tambah 10k ke celengan" masuk celengan, bukan dompet.
+    if (RegExp(r'\b(nabung|menabung|setor|celengan|tabung)\b').hasMatch(t) && !RegExp(r'\bsetor\s+tunai\b').hasMatch(t)) {
+      if (nominal == null) {
+        return const JawabanTeks('Mau nabung berapa? Contoh: "nabung 10k".', intent: 'nabung');
+      }
+      return JawabanNabung(nominal: nominal.nilai, tanggal: tgl?.tanggal ?? _hariIni, dompetId: cariDompet(t)?.dompet.id);
+    }
     if (RegExp(r'\b(transfer|tf|pindah|pindahin|tarik tunai|tarik)\b').hasMatch(t) && nominal != null) {
       return _transfer(t, nominal.nilai, tgl?.tanggal ?? _hariIni);
     }
     if (nominal != null) {
       final isi = _isiSaldo(t, nominal.nilai, tgl?.tanggal ?? _hariIni);
       if (isi != null) return isi;
-    }
-    if (RegExp(r'\b(nabung|menabung|setor|celengan|tabung)\b').hasMatch(t)) {
-      return const JawabanTeks('Fitur celengan sedang dibuat. Nanti kamu bisa nabung lewat chat seperti "nabung 10k".',
-          intent: 'nabung');
     }
     final tanya = RegExp(r'\?\s*$').hasMatch(t) ||
         RegExp(r'^(berapa|brp|apa|apakah|mana|kapan|gimana|bagaimana|kategori apa|saldo|sisa|total)\b').hasMatch(t) ||

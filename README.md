@@ -80,6 +80,14 @@ Menu titik tiga di kanan atas:
 
 Keduanya butuh `supabase/migrations/20261205000005_hapus_reset.sql` dijalankan di SQL Editor. Penghapusan dilakukan satu fungsi database, jadi kalau gagal di tengah jalan tidak ada data yang terhapus setengah-setengah.
 
+## Celengan kalender
+
+Buat target (misalnya "HP baru", Rp1.500.000, Rp20.000 per hari), lalu setor tiap hari. Tanggal yang setorannya mencapai nominal harian dicoret di kalender. Tanggal terlewat bisa dirapel dengan mengetuknya. Lewat chat: "nabung 10k", "nabung 20rb hp baru pakai gopay".
+
+- Uang yang disetor diambil dari saldo dompet, tapi **tidak** dihitung sebagai pengeluaran.
+- Menghapus target mengembalikan semua setorannya ke dompet asal.
+- Butuh `supabase/migrations/20261205000006_celengan_dompet.sql` dijalankan di SQL Editor.
+
 ## Membuat APK rilis yang kecil
 
 ```

@@ -14,6 +14,7 @@ abstract final class JenisPayload {
   static const draf = 'draf';
   static const transfer = 'transfer';
   static const laporan = 'laporan';
+  static const celengan = 'celengan';
 }
 
 /// Mengatur alur chat: kirim pesan, baca dengan parser, simpan kartu ke database.
@@ -141,6 +142,8 @@ class PengendaliChat extends ChangeNotifier {
             intent: 'laporan',
             payload: {'jenis': JenisPayload.laporan, 'periode': periode.name, 'acuan': tanggalISO(_jam())},
           ));
+        case JawabanNabung(:final nominal, :final tanggal, :final dompetId):
+          await _nabung(t, nominal, tanggal, dompetId);
         case JawabanTeks(intent: 'tanya'):
           await _jawabPertanyaan(t, parser, jawaban);
         case JawabanTeks(bingung: true) when ai != null:
@@ -152,6 +155,63 @@ class PengendaliChat extends ChangeNotifier {
       mengirim = false;
       notifyListeners();
     }
+  }
+
+  // ---------------- Celengan ----------------
+
+  /// "nabung 10k": langsung disetor ke target celengan (bisa dihapus lagi dari kalender).
+  /// Target dipilih dari nama yang disebut, atau satu-satunya target yang belum tercapai.
+  Future<void> _nabung(String t, int nominal, DateTime tanggal, String? dompetId) async {
+    final acuan = tanggalSaja(_jam());
+    if (toko.celengan.isEmpty) {
+      await _botBilang('Kamu belum punya target celengan. Buat dulu di menu Celengan, '
+          'misalnya "HP baru" Rp1.500.000 dengan Rp20.000 per hari.', intent: 'nabung');
+      return;
+    }
+    final kecil = t.toLowerCase();
+    final disebut = [for (final c in toko.celengan) if (kecil.contains(c.nama.toLowerCase())) c];
+    final aktif = [for (final c in toko.celengan) if (!toko.infoCelengan(c, acuan: acuan).tercapai) c];
+    final Celengan? c = disebut.length == 1 ? disebut.first : (aktif.length == 1 ? aktif.first : null);
+    if (c == null) {
+      if (aktif.isEmpty) {
+        await _botBilang('Semua target celenganmu sudah tercapai. Buat target baru di menu Celengan.', intent: 'nabung');
+      } else {
+        final nama = aktif.map((x) => x.nama).join(', ');
+        await _botBilang('Mau nabung ke target yang mana? Sebut namanya, misalnya '
+            '"nabung ${angkaRibuan(nominal)} ${aktif.first.nama.toLowerCase()}". Targetmu: $nama.', intent: 'nabung');
+      }
+      return;
+    }
+    if (tanggal.isBefore(c.mulai) || tanggal.isAfter(c.sampai) || tanggal.isAfter(acuan)) {
+      await _botBilang('Tanggal ${tanggalRelatif(tanggal, acuan: acuan).toLowerCase()} di luar periode target '
+          '"${c.nama}" (${rentangTanggal(c.mulai, c.sampai)}).', intent: 'nabung');
+      return;
+    }
+    final dompet = dompetId ?? toko.dompetDefault();
+    final tolak = dompet == null ? 'Kamu belum punya dompet.' : toko.alasanTolakSetoran(c, dompet, nominal, acuan: acuan);
+    if (tolak != null) {
+      await _botBilang(tolak, intent: 'nabung');
+      return;
+    }
+    await toko.tambahSetoran(celenganId: c.id, dompetId: dompet!, nominal: nominal, tanggal: tanggal);
+    final info = toko.infoCelengan(c, acuan: acuan);
+    final got = info.setoranPada(tanggal);
+    final hari = tanggal == acuan ? 'hari ini' : 'tanggal ${tanggal.day}';
+    final b = StringBuffer('Masuk ${rupiah(nominal)} ke celengan "${c.nama}" dari ${toko.dompetById(dompet)?.nama}. ');
+    if (info.tercapai) {
+      b.write('Target tercapai! ');
+    } else if (got >= c.harian) {
+      b.write('Tanggal ${tanggal.day} sudah tercoret. ');
+    } else {
+      b.write('Setoran $hari ${rupiah(got)}, kurang ${rupiah(c.harian - got)} lagi supaya tercoret. ');
+    }
+    b.write('Progres ${info.persen}% (${rupiah(info.total)} dari ${rupiah(c.target)}).');
+    await _tambah(await toko.repo.tambahChat(
+      peran: Peran.bot,
+      isi: b.toString(),
+      intent: 'nabung',
+      payload: {'jenis': JenisPayload.celengan, 'id': c.id},
+    ));
   }
 
   // ---------------- AI ----------------

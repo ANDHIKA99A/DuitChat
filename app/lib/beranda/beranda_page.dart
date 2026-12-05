@@ -35,7 +35,7 @@ class BerandaPage extends StatelessWidget {
                   style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Warna.tinta)),
               Text(tanggalPanjang(hariIni()), style: const TextStyle(color: Warna.tinta2)),
               const SizedBox(height: 16),
-              _KartuSaldo(total: toko.totalSaldo, masuk: bulan.masuk, keluar: bulan.keluar),
+              _KartuSaldo(total: toko.totalSaldo, diCelengan: toko.totalDiCelengan, masuk: bulan.masuk, keluar: bulan.keluar),
               const SizedBox(height: 10),
               FilledButton.tonalIcon(
                 onPressed: () => bukaLaporan(context, toko),
@@ -124,9 +124,12 @@ class _Judul extends StatelessWidget {
 
 /// Kartu hijau sage: total saldo semua dompet, plus masuk/keluar bulan ini.
 class _KartuSaldo extends StatelessWidget {
-  const _KartuSaldo({required this.total, required this.masuk, required this.keluar});
+  const _KartuSaldo({required this.total, required this.diCelengan, required this.masuk, required this.keluar});
 
   final int total;
+
+  /// Uang di celengan sudah keluar dari saldo dompet, jadi ditampilkan terpisah.
+  final int diCelengan;
   final int masuk;
   final int keluar;
 
@@ -147,6 +150,7 @@ class _KartuSaldo extends StatelessWidget {
             child: Text(rupiah(total),
                 style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
           ),
+          if (diCelengan > 0) Text('Di celengan ${rupiah(diCelengan)}', style: const TextStyle(color: terang)),
           const SizedBox(height: 14),
           Row(
             children: [

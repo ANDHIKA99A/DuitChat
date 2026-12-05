@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../celengan/celengan_page.dart';
 import '../data/model.dart';
 import '../data/pesan_error.dart';
 import '../data/toko_keuangan.dart';
@@ -190,6 +191,26 @@ class _ChatPageState extends State<ChatPage> {
                 icon: const Icon(Icons.pie_chart_outline),
                 label: const Text('Buka laporan'),
               ),
+            ],
+          ),
+        );
+      case JenisPayload.celengan:
+        final id = payload!['id'] as String?;
+        final ada = id != null && _toko.celenganById(id) != null;
+        return _BarisBot(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _GelembungBot(p.isi),
+              if (ada) ...[
+                const SizedBox(height: 8),
+                FilledButton.tonalIcon(
+                  onPressed: () => bukaDetailCelengan(context, _toko, id),
+                  style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                  icon: const Icon(Icons.calendar_month_outlined),
+                  label: const Text('Lihat kalender'),
+                ),
+              ],
             ],
           ),
         );

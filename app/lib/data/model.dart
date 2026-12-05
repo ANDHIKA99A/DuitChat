@@ -221,3 +221,69 @@ class PesanChat {
         dibuat: DateTime.parse(m['created_at'] as String),
       );
 }
+
+/// Target celengan: nabung [harian] per hari sampai terkumpul [target].
+class Celengan {
+  const Celengan({
+    required this.id,
+    required this.nama,
+    required this.target,
+    required this.harian,
+    required this.mulai,
+    required this.dibuat,
+  });
+
+  final String id;
+  final String nama;
+  final int target;
+  final int harian;
+  final DateTime mulai;
+  final DateTime dibuat;
+
+  /// Banyaknya hari yang dibutuhkan: Rp1.500.000 dengan Rp20.000/hari = 75 hari.
+  int get jumlahHari => (target + harian - 1) ~/ harian;
+
+  /// Tanggal terakhir. Disimpan juga di database (`tanggal_target`).
+  DateTime get sampai => DateTime(mulai.year, mulai.month, mulai.day + jumlahHari - 1);
+
+  static const kolom = 'id, nama, target_total, nominal_harian, tanggal_mulai, created_at';
+
+  factory Celengan.dariMap(Map<String, dynamic> m) => Celengan(
+        id: m['id'] as String,
+        nama: m['nama'] as String,
+        target: (m['target_total'] as num).toInt(),
+        harian: (m['nominal_harian'] as num).toInt(),
+        mulai: bacaTanggalISO(m['tanggal_mulai'] as String),
+        dibuat: DateTime.parse(m['created_at'] as String),
+      );
+}
+
+/// Uang yang dimasukkan ke celengan. Mengurangi saldo [dompetId], bukan pengeluaran.
+class Setoran {
+  const Setoran({
+    required this.id,
+    required this.celenganId,
+    required this.dompetId,
+    required this.tanggal,
+    required this.nominal,
+    required this.dibuat,
+  });
+
+  final String id;
+  final String celenganId;
+  final String dompetId;
+  final DateTime tanggal;
+  final int nominal;
+  final DateTime dibuat;
+
+  static const kolom = 'id, goal_id, wallet_id, tanggal, nominal, created_at';
+
+  factory Setoran.dariMap(Map<String, dynamic> m) => Setoran(
+        id: m['id'] as String,
+        celenganId: m['goal_id'] as String,
+        dompetId: m['wallet_id'] as String,
+        tanggal: bacaTanggalISO(m['tanggal'] as String),
+        nominal: (m['nominal'] as num).toInt(),
+        dibuat: DateTime.parse(m['created_at'] as String),
+      );
+}
