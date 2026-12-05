@@ -4,6 +4,7 @@ import '../auth/layanan_auth.dart';
 import '../beranda/beranda_page.dart';
 import '../chat/chat_page.dart';
 import '../chat/jago.dart';
+import '../chat/layanan_ai.dart';
 import '../chat/pengendali_chat.dart';
 import '../data/model.dart';
 import '../data/repo_keuangan.dart';
@@ -17,12 +18,15 @@ enum Tab { beranda, chat, transaksi }
 /// Kerangka setelah login: menu bawah Beranda · Chat · Transaksi.
 /// Menu Celengan dan Lainnya ditambahkan saat fiturnya sudah dibuat.
 class ShellPage extends StatefulWidget {
-  const ShellPage({super.key, required this.layanan, this.repo});
+  const ShellPage({super.key, required this.layanan, this.repo, this.ai});
 
   final LayananAuth layanan;
 
   /// Bisa diganti versi palsu saat test.
   final RepoKeuangan? repo;
+
+  /// AI untuk chat. Bawaan: Edge Function Supabase (kalau repo asli), tanpa AI saat test dengan repo palsu.
+  final LayananAi? ai;
 
   @override
   State<ShellPage> createState() => _ShellPageState();
@@ -30,7 +34,8 @@ class ShellPage extends StatefulWidget {
 
 class _ShellPageState extends State<ShellPage> {
   late final TokoKeuangan _toko = TokoKeuangan(widget.repo ?? RepoSupabase())..muat();
-  late final PengendaliChat _chat = PengendaliChat(_toko);
+  late final PengendaliChat _chat =
+      PengendaliChat(_toko, ai: widget.ai ?? (widget.repo == null ? LayananAiSupabase() : null));
   Tab _tab = Tab.beranda;
   Jenis _jenisTransaksi = Jenis.keluar;
 
@@ -57,6 +62,8 @@ class _ShellPageState extends State<ShellPage> {
   }
 
   void _pindah(Tab t) {
+    // Pesan bawah dari tab lain (mis. "Transaksi dihapus.") jangan sampai menutupi kotak ketik chat.
+    if (t == Tab.chat) ScaffoldMessenger.of(context).hideCurrentSnackBar();
     setState(() {
       _tab = t;
       if (t == Tab.chat) _chatPernahDibuka = true;

@@ -48,6 +48,9 @@ class _FormDompetState extends State<FormDompet> {
   bool _memproses = false;
   String? _error;
 
+  /// Pesan berhasil yang tampil di dalam form (SnackBar tertutup oleh lembar form).
+  String? _info;
+
   bool get _ubah => widget.dompet != null;
 
   @override
@@ -104,12 +107,34 @@ class _FormDompetState extends State<FormDompet> {
     }
   }
 
+  Future<void> _isiSaldo() async {
+    final d = widget.dompet!;
+    final nominal = await showDialog<int>(context: context, builder: (_) => _DialogIsiSaldo(dompet: d));
+    if (nominal == null || !mounted) return;
+    setState(() {
+      _memproses = true;
+      _error = null;
+      _info = null;
+    });
+    try {
+      await widget.toko.tambahTransfer(dariId: null, keId: d.id, nominal: nominal, tanggal: hariIni());
+      if (mounted) setState(() => _info = 'Saldo ${d.nama} bertambah ${rupiah(nominal)}.');
+    } catch (e) {
+      if (mounted) setState(() => _error = pesanErrorData(e));
+    } finally {
+      if (mounted) setState(() => _memproses = false);
+    }
+  }
+
   Future<void> _hapusTransfer(Transfer t) async {
     final toko = widget.toko;
     final yakin = await _konfirmasi(
-      judul: 'Hapus transfer ini?',
-      isi: '${rupiah(t.nominal)} dari ${toko.dompetById(t.dariId)?.nama} ke ${toko.dompetById(t.keId)?.nama}. '
-          'Saldo kedua dompet dihitung ulang. Tindakan ini tidak bisa dibatalkan.',
+      judul: t.isiSaldo ? 'Hapus isi saldo ini?' : 'Hapus transfer ini?',
+      isi: t.isiSaldo
+          ? 'Isi saldo ${rupiah(t.nominal)} ke ${toko.dompetById(t.keId)?.nama}. '
+              'Saldonya dihitung ulang. Tindakan ini tidak bisa dibatalkan.'
+          : '${rupiah(t.nominal)} dari ${toko.dompetById(t.dariId ?? '')?.nama} ke ${toko.dompetById(t.keId)?.nama}. '
+              'Saldo kedua dompet dihitung ulang. Tindakan ini tidak bisa dibatalkan.',
     );
     if (yakin != true || !mounted) return;
     setState(() => _error = null);
@@ -159,10 +184,28 @@ class _FormDompetState extends State<FormDompet> {
                   Text(_ubah ? d!.nama : 'Tambah dompet',
                       style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Warna.tinta)),
                   const SizedBox(height: 4),
-                  if (_ubah)
+                  if (_ubah) ...[
                     Text('Saldo sekarang ${rupiah(toko.saldoDompet(d!.id))}',
-                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Warna.utama))
-                  else
+                        style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: Warna.utama)),
+                    Text('Saldo awal yang diisi: ${rupiah(d.saldoAwal)}', style: const TextStyle(color: Warna.tinta2)),
+                    const SizedBox(height: 10),
+                    OutlinedButton.icon(
+                      onPressed: _memproses ? null : _isiSaldo,
+                      style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+                      icon: const Icon(Icons.add_card_outlined),
+                      label: const Text('Isi saldo'),
+                    ),
+                    if (_info != null)
+                      Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: Semantics(
+                          liveRegion: true,
+                          child: Text(_info!,
+                              textAlign: TextAlign.center,
+                              style: const TextStyle(color: Warna.utama, fontWeight: FontWeight.w700)),
+                        ),
+                      ),
+                  ] else
                     const Text('Misalnya rekening bank, e-wallet, atau uang tunai. '
                         'Saldo dihitung dari saldo awal + pemasukan − pengeluaran ± transfer.',
                         style: TextStyle(color: Warna.tinta2)),
@@ -199,18 +242,21 @@ class _FormDompetState extends State<FormDompet> {
                   ),
                   if (transfer.isNotEmpty) ...[
                     const SizedBox(height: 18),
-                    const Text('Transfer terakhir', style: TextStyle(fontWeight: FontWeight.w700, color: Warna.tinta2)),
+                    const Text('Isi saldo & transfer terakhir',
+                        style: TextStyle(fontWeight: FontWeight.w700, color: Warna.tinta2)),
                     for (final t in transfer)
                       ListTile(
                         contentPadding: EdgeInsets.zero,
-                        title: Text(t.dariId == d!.id
-                            ? 'Ke ${toko.dompetById(t.keId)?.nama ?? '-'}'
-                            : 'Dari ${toko.dompetById(t.dariId)?.nama ?? '-'}'),
+                        title: Text(t.isiSaldo
+                            ? 'Isi saldo'
+                            : t.dariId == d!.id
+                                ? 'Ke ${toko.dompetById(t.keId)?.nama ?? '-'}'
+                                : 'Dari ${toko.dompetById(t.dariId!)?.nama ?? '-'}'),
                         subtitle: Text(tanggalRelatif(t.tanggal)),
                         trailing: Row(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text('${t.dariId == d.id ? '−' : '+'}${rupiah(t.nominal)}',
+                            Text('${t.dariId == d!.id ? '−' : '+'}${rupiah(t.nominal)}',
                                 style: const TextStyle(fontWeight: FontWeight.w800)),
                             IconButton(
                               tooltip: 'Hapus transfer',
@@ -268,6 +314,67 @@ class _FormDompetState extends State<FormDompet> {
           ),
         );
       },
+    );
+  }
+}
+
+/// Dialog isi saldo: uang masuk dari luar DuitChat, tidak dihitung sebagai pemasukan.
+class _DialogIsiSaldo extends StatefulWidget {
+  const _DialogIsiSaldo({required this.dompet});
+
+  final Dompet dompet;
+
+  @override
+  State<_DialogIsiSaldo> createState() => _DialogIsiSaldoState();
+}
+
+class _DialogIsiSaldoState extends State<_DialogIsiSaldo> {
+  final _form = GlobalKey<FormState>();
+  final _nominal = TextEditingController();
+
+  @override
+  void dispose() {
+    _nominal.dispose();
+    super.dispose();
+  }
+
+  void _simpan() {
+    if (_form.currentState!.validate()) Navigator.pop(context, bacaNominal(_nominal.text));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text('Isi saldo ${widget.dompet.nama}'),
+      content: Form(
+        key: _form,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            TextFormField(
+              controller: _nominal,
+              autofocus: true,
+              keyboardType: TextInputType.number,
+              inputFormatters: const [FormatRibuan()],
+              decoration: const InputDecoration(labelText: 'Nominal', prefixText: 'Rp '),
+              validator: (v) => (bacaNominal(v ?? '') ?? 0) <= 0 ? 'Isi nominal lebih dari 0.' : null,
+              onFieldSubmitted: (_) => _simpan(),
+            ),
+            const SizedBox(height: 10),
+            const Text(
+              'Untuk uang dari luar DuitChat, misalnya top up dari rekening yang tidak dicatat. '
+              'Tidak dihitung sebagai pemasukan. Kalau uangnya dari dompet lain di sini, pakai transfer '
+              'di chat: "transfer 100k dari bca ke gopay".',
+              style: TextStyle(color: Warna.tinta2, fontSize: 13),
+            ),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Batal')),
+        TextButton(onPressed: _simpan, child: const Text('Isi saldo')),
+      ],
     );
   }
 }

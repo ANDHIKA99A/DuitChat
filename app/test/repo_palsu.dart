@@ -123,7 +123,7 @@ class RepoPalsu implements RepoKeuangan {
 
   @override
   Future<String> tambahTransfer({
-    required String dariId,
+    required String? dariId,
     required String keId,
     required int nominal,
     required DateTime tanggal,

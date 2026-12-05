@@ -172,7 +172,9 @@ class Transfer {
   });
 
   final String id;
-  final String dariId;
+
+  /// Dompet asal. `null` berarti isi saldo dari luar DuitChat (bukan pemasukan).
+  final String? dariId;
   final String keId;
   final int nominal;
   final DateTime tanggal;
@@ -181,9 +183,11 @@ class Transfer {
 
   static const kolom = 'id, dari_wallet_id, ke_wallet_id, nominal, tanggal, catatan, created_at';
 
+  bool get isiSaldo => dariId == null;
+
   factory Transfer.dariMap(Map<String, dynamic> m) => Transfer(
         id: m['id'] as String,
-        dariId: m['dari_wallet_id'] as String,
+        dariId: m['dari_wallet_id'] as String?,
         keId: m['ke_wallet_id'] as String,
         nominal: (m['nominal'] as num).toInt(),
         tanggal: bacaTanggalISO(m['tanggal'] as String),

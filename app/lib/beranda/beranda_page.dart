@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/model.dart';
 import '../data/toko_keuangan.dart';
 import '../dompet/form_dompet.dart';
+import '../laporan/laporan_page.dart';
 import '../theme.dart';
 import '../transaksi/form_transaksi.dart';
 import '../transaksi/widget_transaksi.dart';
@@ -35,6 +36,12 @@ class BerandaPage extends StatelessWidget {
               Text(tanggalPanjang(hariIni()), style: const TextStyle(color: Warna.tinta2)),
               const SizedBox(height: 16),
               _KartuSaldo(total: toko.totalSaldo, masuk: bulan.masuk, keluar: bulan.keluar),
+              const SizedBox(height: 10),
+              FilledButton.tonalIcon(
+                onPressed: () => bukaLaporan(context, toko),
+                icon: const Icon(Icons.pie_chart_outline),
+                label: const Text('Lihat laporan & diagram'),
+              ),
               const SizedBox(height: 24),
               _Judul('Dompet',
                   aksi: TextButton.icon(
@@ -52,7 +59,7 @@ class BerandaPage extends StatelessWidget {
                       child: Icon(ikonDompet(d.tipe), color: Warna.utama),
                     ),
                     title: Text(d.nama, style: const TextStyle(fontWeight: FontWeight.w700)),
-                    subtitle: Text(d.labelTipe),
+                    subtitle: Text('${d.labelTipe} · saldo awal ${rupiah(d.saldoAwal)}'),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [

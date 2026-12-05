@@ -3,8 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../data/model.dart';
 import '../data/pesan_error.dart';
 import '../data/toko_keuangan.dart';
+import '../laporan/laporan_page.dart';
 import '../theme.dart';
 import '../transaksi/form_transaksi.dart';
+import '../transaksi/periode.dart';
 import '../transaksi/widget_transaksi.dart';
 import '../util/format.dart';
 import 'jago.dart';
@@ -137,7 +139,8 @@ class _ChatPageState extends State<ChatPage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _GelembungBot(draf.any((d) => d.terbuka) ? p.isi : 'Aku menemukan ${draf.length} transaksi.'),
+              _GelembungBot(draf.any((d) => d.terbuka) ? p.isi : 'Aku menemukan ${draf.length} transaksi.',
+                  dariAi: payload!['ai'] == true),
               for (final d in draf)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -172,13 +175,31 @@ class _ChatPageState extends State<ChatPage> {
             ],
           ),
         );
+      case JenisPayload.laporan:
+        final periode = Periode.values.asNameMap()[payload!['periode']] ?? Periode.bulanIni;
+        final acuan = payload['acuan'] is String ? bacaTanggalISO(payload['acuan'] as String) : null;
+        return _BarisBot(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _GelembungBot(p.isi),
+              const SizedBox(height: 8),
+              FilledButton.tonalIcon(
+                onPressed: () => bukaLaporan(context, _toko, periode: periode, acuan: acuan),
+                style: FilledButton.styleFrom(minimumSize: const Size(0, 44)),
+                icon: const Icon(Icons.pie_chart_outline),
+                label: const Text('Buka laporan'),
+              ),
+            ],
+          ),
+        );
       default:
         final saran = (payload?['saran'] as List?)?.cast<String>() ?? const [];
         return _BarisBot(
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _GelembungBot(p.isi),
+              _GelembungBot(p.isi, dariAi: payload?['ai'] == true),
               if (saran.isNotEmpty) ...[
                 const SizedBox(height: 8),
                 _Saran(saran: saran, onPilih: _kirim),
@@ -298,12 +319,30 @@ class _BarisBot extends StatelessWidget {
 }
 
 class _GelembungBot extends StatelessWidget {
-  const _GelembungBot(this.teks);
+  const _GelembungBot(this.teks, {this.dariAi = false});
 
   final String teks;
 
+  /// Jawaban dibuat AI: diberi label supaya pengguna tahu angkanya perlu dicek.
+  final bool dariAi;
+
   @override
   Widget build(BuildContext context) {
+    final gelembung = _isi();
+    if (!dariAi) return gelembung;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        gelembung,
+        const Padding(
+          padding: EdgeInsets.only(top: 4, left: 4),
+          child: Text('Dibantu AI, cek lagi angkanya.', style: TextStyle(fontSize: 12, color: Warna.tinta2)),
+        ),
+      ],
+    );
+  }
+
+  Widget _isi() {
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
@@ -541,7 +580,9 @@ class _KartuDraf extends StatelessWidget {
     }
 
     final catatan = <String>[
-      if (d.takDikenal)
+      if (d.tebakanAi)
+        'Kategori ditebak AI dari "${d.kata}". Kalau kurang pas, ganti lewat Edit. Setelah disimpan, aku ingat.'
+      else if (d.takDikenal)
         '"${d.kata}" belum ada di kamus, jadi masuk Lainnya. Ketuk Edit untuk memilih kategori, nanti aku ingat.',
       if (d.dompetAsing != null)
         'Dompet "${d.dompetAsing}" belum ada, jadi dicatat ke ${dompet?.nama ?? 'dompet utama'}. '
@@ -610,32 +651,37 @@ class _KartuTransfer extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final dari = toko.dompetById(data['dari'] as String);
+    final dariId = data['dari'] as String?;
+    final isiSaldo = dariId == null;
+    final dari = isiSaldo ? null : toko.dompetById(dariId);
     final ke = toko.dompetById(data['ke'] as String);
     final nominal = (data['nominal'] as num).toInt();
     final tanggal = bacaTanggalISO(data['tanggal'] as String);
     final status = data['status'] as String;
-    final judul = '${dari?.nama ?? '-'} ke ${ke?.nama ?? '-'}';
+    final judul = isiSaldo ? 'Isi saldo ${ke?.nama ?? '-'}' : '${dari?.nama ?? '-'} ke ${ke?.nama ?? '-'}';
 
     if (status != 'draf') {
       return _KartuSelesai(
         judul: judul,
         nominal: rupiah(nominal),
         batal: status == 'batal',
-        sub: status == 'batal' ? 'Tidak dicatat' : 'Transfer · ${tanggalRelatif(tanggal)}',
+        sub: status == 'batal'
+            ? 'Tidak dicatat'
+            : '${isiSaldo ? 'Isi saldo' : 'Transfer'} · ${tanggalRelatif(tanggal)}',
       );
     }
-    final dompetHilang = dari == null || ke == null;
+    final dompetHilang = ke == null || (!isiSaldo && dari == null);
+    const tebal = TextStyle(fontWeight: FontWeight.w600);
     return _Kartu(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const Icon(Icons.swap_horiz, size: 18, color: Warna.tinta),
+              Icon(isiSaldo ? Icons.add_card_outlined : Icons.swap_horiz, size: 18, color: Warna.tinta),
               const SizedBox(width: 4),
-              const Text('Transfer antardompet',
-                  style: TextStyle(fontWeight: FontWeight.w700, color: Warna.tinta, fontSize: 13)),
+              Text(isiSaldo ? 'Isi saldo' : 'Transfer antardompet',
+                  style: const TextStyle(fontWeight: FontWeight.w700, color: Warna.tinta, fontSize: 13)),
               const Spacer(),
               Text(tanggalRelatif(tanggal), style: const TextStyle(color: Warna.tinta2, fontSize: 13)),
             ],
@@ -643,12 +689,19 @@ class _KartuTransfer extends StatelessWidget {
           const SizedBox(height: 4),
           Text(rupiah(nominal),
               style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Warna.tinta)),
-          _Baris('Dari', Text('${dari?.nama ?? '-'}  (saldo ${rupiah(toko.saldoDompet(dari?.id ?? ''))})',
-              style: const TextStyle(fontWeight: FontWeight.w600))),
-          _Baris('Ke', Text(ke?.nama ?? '-', style: const TextStyle(fontWeight: FontWeight.w600))),
+          if (isiSaldo)
+            _Baris('Ke', Text('${ke?.nama ?? '-'}  (saldo ${rupiah(toko.saldoDompet(ke?.id ?? ''))})', style: tebal))
+          else ...[
+            _Baris('Dari', Text('${dari?.nama ?? '-'}  (saldo ${rupiah(toko.saldoDompet(dari?.id ?? ''))})',
+                style: tebal)),
+            _Baris('Ke', Text(ke?.nama ?? '-', style: tebal)),
+          ],
           _Catatan(dompetHilang
-              ? 'Salah satu dompetnya sudah dihapus, jadi transfer ini tidak bisa disimpan.'
-              : 'Transfer tidak dihitung sebagai pemasukan atau pengeluaran.'),
+              ? 'Dompetnya sudah dihapus, jadi ini tidak bisa disimpan.'
+              : isiSaldo
+                  ? 'Uang dari luar DuitChat. Saldo bertambah, tapi tidak dihitung sebagai pemasukan. '
+                      'Kalau dari dompet lain, tulis "dari bca" di kalimatnya.'
+                  : 'Transfer tidak dihitung sebagai pemasukan atau pengeluaran.'),
           _Tombol(sibuk: sibuk, onSimpan: dompetHilang ? onBatal : onSimpan, onBatal: onBatal),
         ],
       ),

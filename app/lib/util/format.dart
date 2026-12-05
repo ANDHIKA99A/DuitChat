@@ -84,3 +84,11 @@ String tanggalPanjang(DateTime d) => '${_hari[d.weekday - 1]}, ${d.day} ${_bulan
 
 /// "Desember 2026"
 String namaBulan(DateTime d) => '${_bulan[d.month - 1]} ${d.year}';
+
+/// "1 - 31 Des 2026", "30 Nov - 6 Des 2026", atau "29 Des 2025 - 4 Jan 2026".
+String rentangTanggal(DateTime a, DateTime b) {
+  final kanan = '${b.day} ${_bulanPendek[b.month - 1]} ${b.year}';
+  if (a.year == b.year && a.month == b.month) return '${a.day} - $kanan';
+  if (a.year == b.year) return '${a.day} ${_bulanPendek[a.month - 1]} - $kanan';
+  return '${a.day} ${_bulanPendek[a.month - 1]} ${a.year} - $kanan';
+}

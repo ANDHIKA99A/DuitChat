@@ -78,6 +78,19 @@ void main() {
       expect(chat.pesan.last.isi, 'Transfer tercatat. Saldo Cash sekarang Rp60.000, BCA Rp40.000.');
     });
 
+    test('isi saldo menambah saldo dompet tanpa jadi pemasukan', () async {
+      final (chat, toko, repo) = await siapkan();
+      await chat.kirim('tambah 100k ke bca');
+      final kartu = chat.pesan.last;
+      expect(kartu.isi, 'Aku menemukan 1 isi saldo. Cek dulu ya.');
+      await chat.simpanTransfer(kartu);
+      expect(repo.transfer.single.isiSaldo, isTrue);
+      expect((toko.saldoDompet('w-bca'), toko.saldoDompet('w-cash')), (100000, 100000));
+      expect(toko.ringkasBulan(jam).masuk, 0);
+      expect(chat.pesan.last.isi,
+          'Saldo BCA bertambah Rp100.000, sekarang Rp100.000. Tidak dihitung sebagai pemasukan.');
+    });
+
     test('internet putus: error diteruskan dan tidak ada pesan setengah jadi', () async {
       final (chat, _, repo) = await siapkan();
       repo.gagal = true;
@@ -148,6 +161,35 @@ void main() {
       final baru = toko.dompet.last;
       expect((baru.nama, baru.tipe, baru.saldoAwal), ('GoPay', 'ewallet', 50000));
       expect(find.text('Dompet GoPay ditambahkan.'), findsOneWidget);
+    });
+
+    testWidgets('form dompet menampilkan saldo awal dan bisa isi saldo', (t) async {
+      await t.binding.setSurfaceSize(const Size(420, 1000));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final repo = RepoPalsu([]);
+      final toko = TokoKeuangan(repo);
+      await toko.muat();
+      await t.pumpWidget(MaterialApp(
+        theme: temaDuitChat(),
+        home: Scaffold(
+          body: Builder(
+              builder: (c) => TextButton(onPressed: () => bukaFormDompet(c, toko, dompet: cash), child: const Text('buka'))),
+        ),
+      ));
+      await t.tap(find.text('buka'));
+      await t.pumpAndSettle();
+      expect(find.text('Saldo awal yang diisi: Rp100.000'), findsOneWidget);
+
+      await t.tap(find.widgetWithText(OutlinedButton, 'Isi saldo'));
+      await t.pumpAndSettle();
+      await t.enterText(find.widgetWithText(TextFormField, 'Nominal'), '25000');
+      await t.tap(find.widgetWithText(TextButton, 'Isi saldo'));
+      await t.pumpAndSettle();
+
+      expect(toko.saldoDompet('w-cash'), 125000);
+      expect(find.text('Saldo sekarang Rp125.000'), findsOneWidget);
+      expect(find.text('Saldo Cash bertambah Rp25.000.'), findsOneWidget);
+      expect(find.text('Isi saldo'), findsWidgets);
     });
 
     test('dompet yang sudah dipakai terhitung pemakaiannya', () async {

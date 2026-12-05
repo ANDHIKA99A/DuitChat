@@ -1,4 +1,5 @@
 import '../data/model.dart';
+import '../transaksi/periode.dart';
 import '../util/format.dart';
 
 // Dipindahkan dari parser prototipe (prototype/index.html), logikanya sama.
@@ -55,6 +56,7 @@ class DrafChat {
     this.diasumsikan = false,
     this.dariKamusPribadi = false,
     this.dompetAsing,
+    this.tebakanAi = false,
     this.status = 'draf',
     this.transaksiId,
   });
@@ -71,11 +73,14 @@ class DrafChat {
   DateTime tanggal;
 
   /// Kata yang dipakai untuk menebak kategori (atau catatan kalau tidak ada yang cocok).
-  final String kata;
+  String kata;
   final bool takDikenal;
   final bool diasumsikan;
   final bool dariKamusPribadi;
   final String? dompetAsing;
+
+  /// Kategori (atau seluruh draf) ditebak AI. Kalau disimpan, kata kuncinya diingat.
+  bool tebakanAi;
 
   /// draf, tersimpan, batal
   String status;
@@ -115,6 +120,7 @@ class DrafChat {
         'diasumsikan': diasumsikan,
         'dari_kamus_pribadi': dariKamusPribadi,
         'dompet_asing': dompetAsing,
+        'tebakan_ai': tebakanAi,
         'status': status,
         'transaksi_id': transaksiId,
       };
@@ -133,6 +139,7 @@ class DrafChat {
         diasumsikan: m['diasumsikan'] as bool? ?? false,
         dariKamusPribadi: m['dari_kamus_pribadi'] as bool? ?? false,
         dompetAsing: m['dompet_asing'] as String?,
+        tebakanAi: m['tebakan_ai'] as bool? ?? false,
         status: m['status'] as String? ?? 'draf',
         transaksiId: m['transaksi_id'] as String?,
       );
@@ -154,15 +161,26 @@ class JawabanDraf extends Jawaban {
 class JawabanTransfer extends Jawaban {
   const JawabanTransfer({required this.dariId, required this.keId, required this.nominal, required this.tanggal})
       : super('transfer');
-  final String dariId;
+
+  /// `null` = isi saldo dari luar DuitChat ("tambah 100k ke gopay"), bukan pemasukan.
+  final String? dariId;
   final String keId;
   final int nominal;
   final DateTime tanggal;
 }
 
+class JawabanLaporan extends Jawaban {
+  const JawabanLaporan(this.periode) : super('laporan');
+  final Periode periode;
+}
+
 class JawabanTeks extends Jawaban {
-  const JawabanTeks(this.teks, {String intent = 'lainnya', this.saran = const []}) : super(intent);
+  const JawabanTeks(this.teks, {String intent = 'lainnya', this.saran = const [], this.bingung = false})
+      : super(intent);
   final String teks;
+
+  /// Parser tidak menangkap maksud kalimatnya. Kalau AI aktif, kalimatnya dikirim ke AI.
+  final bool bingung;
 
   /// Contoh kalimat yang bisa diketuk.
   final List<String> saran;
@@ -174,6 +192,14 @@ const contohKalimat = [
   'gajian 4,5jt',
   'kemarin makan siang 32rb',
   'transfer 100k dari bca ke gopay',
+  'laporan bulan ini',
+];
+
+const contohPertanyaan = [
+  'saldo semua dompet berapa?',
+  'kategori apa paling boros bulan ini?',
+  'berapa habis buat makan minggu ini?',
+  'rata-rata pengeluaran per hari?',
 ];
 
 /// Membaca kalimat chat dan mengubahnya jadi draf transaksi, transfer, atau balasan teks.
@@ -328,12 +354,17 @@ class ParserChat {
     return pilih(kataKunci.where((k) => k.pribadi)) ?? pilih(kataKunci.where((k) => !k.pribadi));
   }
 
+  /// Cara orang menyebut dompet: namanya, "cash"/"tunai" untuk dompet tunai, "bca" untuk "Bank BCA".
+  static Set<String> _sebutan(Dompet d) {
+    final nama = d.nama.toLowerCase();
+    return {nama, if (d.tipe == 'tunai') ...['cash', 'tunai'], nama.replaceFirst(RegExp(r'^bank\s+'), '')}
+      ..remove('');
+  }
+
   ({Dompet dompet, String mentah})? cariDompet(String t) {
     ({Dompet dompet, String mentah})? terbaik;
     for (final d in dompet) {
-      final nama = d.nama.toLowerCase();
-      final sebutan = <String>{nama, if (d.tipe == 'tunai') ...['cash', 'tunai'], nama.replaceFirst(RegExp(r'^bank\s+'), '')};
-      for (final s in sebutan) {
+      for (final s in _sebutan(d)) {
         if (s.isNotEmpty && adaKata(t, s) && (terbaik == null || s.length > terbaik.mentah.length)) {
           terbaik = (dompet: d, mentah: s);
         }
@@ -423,15 +454,21 @@ class ParserChat {
   Jawaban jawab(String teks) {
     final t = teks.toLowerCase().trim();
     if (RegExp(r'\b(laporan|lapor|rekap|report)\b').hasMatch(t)) {
-      return const JawabanTeks(
-        'Fitur laporan sedang dibuat. Sementara, lihat ringkasan bulan ini di Beranda dan daftar lengkap di Transaksi.',
-        intent: 'laporan',
-      );
+      final periode = RegExp(r'\bbulan\s+(lalu|kemarin|kemaren|kmrn)\b').hasMatch(t)
+          ? Periode.bulanLalu
+          : RegExp(r'\b(minggu|pekan|mingguan)\b').hasMatch(t)
+              ? Periode.mingguIni
+              : Periode.bulanIni;
+      return JawabanLaporan(periode);
     }
     final tgl = bacaTanggal(t);
     final nominal = bacaNominal(tgl != null ? t.replaceFirst(tgl.mentah, ' ') : t);
     if (RegExp(r'\b(transfer|tf|pindah|pindahin|tarik tunai|tarik)\b').hasMatch(t) && nominal != null) {
       return _transfer(t, nominal.nilai, tgl?.tanggal ?? _hariIni);
+    }
+    if (nominal != null) {
+      final isi = _isiSaldo(t, nominal.nilai, tgl?.tanggal ?? _hariIni);
+      if (isi != null) return isi;
     }
     if (RegExp(r'\b(nabung|menabung|setor|celengan|tabung)\b').hasMatch(t)) {
       return const JawabanTeks('Fitur celengan sedang dibuat. Nanti kamu bisa nabung lewat chat seperti "nabung 10k".',
@@ -442,9 +479,9 @@ class ParserChat {
         RegExp(r'(paling boros|rata-rata|rata2|habis berapa|kekayaan bersih)').hasMatch(t);
     if (tanya && (nominal == null || RegExp(r'^(berapa|brp|apa|kategori|saldo|total)').hasMatch(t))) {
       return const JawabanTeks(
-        'Aku belum bisa menjawab pertanyaan. Fitur tanya jawab sedang dibuat. '
-        'Sementara, saldo ada di Beranda dan total per kategori bisa difilter di Transaksi.',
+        'Aku belum bisa menjawab pertanyaan itu. Coba pertanyaan seperti ini:',
         intent: 'tanya',
+        saran: contohPertanyaan,
       );
     }
     final draf = bacaTransaksi(teks);
@@ -458,6 +495,57 @@ class ParserChat {
     return const JawabanTeks(
       'Hmm, aku belum menangkap maksudnya. Pastikan ada nominal, misalnya "bakso 15rb" atau "gajian 3jt". Coba salah satu:',
       saran: contohKalimat,
+      bingung: true,
+    );
+  }
+
+  static const _kataIsi = r'(?:top\s?up|isi\s+ulang|isi|tambah|tambahin|masukin|masukkan)';
+  static final _polaNominal =
+      '(?:[\\d.,]+\\s*(?:k|rb|ribu|jt|juta)?|${_slang.map((e) => _escRe(e.$1)).join('|')})';
+
+  /// Apakah [t] berbentuk isi saldo ke dompet yang disebut [s]:
+  /// "isi gopay 100k", "top up saldo ovo 50rb", "tambah 100k ke gopay".
+  /// Kata dompet harus langsung mengikuti kata isi (atau "nominal + ke"), supaya
+  /// "isi bensin 50k pakai gopay" tetap dianggap pengeluaran.
+  static bool _polaIsiSaldo(String t, String s) {
+    final e = _escRe(s);
+    const awal = '(?:^|[^a-z0-9])$_kataIsi';
+    const akhir = r'(?:[^a-z0-9]|$)';
+    return RegExp('$awal\\s+(?:saldo\\s+)?(?:ke\\s+)?$e$akhir').hasMatch(t) ||
+        RegExp('$awal(?:\\s+saldo)?\\s+$_polaNominal\\s+(?:ke|di)\\s+(?:dalam\\s+)?$e$akhir').hasMatch(t);
+  }
+
+  Jawaban? _isiSaldo(String t, int nominal, DateTime tanggal) {
+    if (!RegExp('(?:^|[^a-z])$_kataIsi(?:[^a-z]|\$)').hasMatch(t)) return null;
+    Dompet? ke;
+    var panjang = 0;
+    for (final d in dompet) {
+      for (final s in _sebutan(d)) {
+        if (s.length > panjang && _polaIsiSaldo(t, s)) {
+          ke = d;
+          panjang = s.length;
+        }
+      }
+    }
+    if (ke == null) {
+      for (final k in dompetPopuler) {
+        if (_polaIsiSaldo(t, k)) {
+          return JawabanTeks(
+            'Dompet "$k" belum ada. Tambahkan dulu di Beranda, bagian Dompet, lalu kirim lagi kalimatnya.',
+            intent: 'transfer',
+          );
+        }
+      }
+      return null;
+    }
+    // "top up gopay 100k dari bca" = transfer dari dompet lain yang juga dicatat.
+    final m = RegExp(r'\bdari\s+(.+)').firstMatch(t);
+    final dari = m == null ? null : cariDompet(m.group(1)!)?.dompet;
+    return JawabanTransfer(
+      dariId: dari != null && dari.id != ke.id ? dari.id : null,
+      keId: ke.id,
+      nominal: nominal,
+      tanggal: tanggal,
     );
   }
 

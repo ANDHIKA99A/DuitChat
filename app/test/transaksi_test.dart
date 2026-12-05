@@ -196,6 +196,36 @@ void main() {
       expect(find.text('5.000'), findsOneWidget);
     });
 
+    testWidgets('hapus transaksi: pesan "Transaksi dihapus." hilang sendiri', (t) async {
+      await t.binding.setSurfaceSize(const Size(420, 1000));
+      addTearDown(() => t.binding.setSurfaceSize(null));
+      final repo = RepoPalsu([tx('a', Jenis.keluar, 5000, 'k-makan', 'w-cash', hariIni())]);
+      final toko = TokoKeuangan(repo);
+      await toko.muat();
+      await t.pumpWidget(MaterialApp(
+        theme: temaDuitChat(),
+        home: Scaffold(
+          body: Builder(
+            builder: (c) => TextButton(
+                onPressed: () => bukaFormTransaksi(c, toko, awal: toko.transaksi.single), child: const Text('buka')),
+          ),
+        ),
+      ));
+      await t.tap(find.text('buka'));
+      await t.pumpAndSettle();
+      await t.ensureVisible(find.text('Hapus transaksi'));
+      await t.tap(find.text('Hapus transaksi'));
+      await t.pumpAndSettle();
+      await t.tap(find.widgetWithText(TextButton, 'Hapus'));
+      await t.pumpAndSettle();
+      expect(find.text('Transaksi dihapus.'), findsOneWidget);
+
+      await t.pump(const Duration(seconds: 6));
+      await t.pumpAndSettle();
+      expect(find.text('Transaksi dihapus.'), findsNothing);
+      expect(toko.transaksi, isEmpty);
+    });
+
     testWidgets('ganti ke Pemasukan menampilkan kategori pemasukan saja', (t) async {
       await bukaForm(t);
       await t.tap(find.text('Transport'));

@@ -2,22 +2,30 @@ import 'package:material_ui/material_ui.dart';
 
 import '../data/model.dart';
 import '../data/toko_keuangan.dart';
+import '../laporan/laporan.dart';
 import '../util/format.dart';
+import 'layanan_ai.dart';
 import 'parser.dart';
+import 'tanya_lokal.dart';
 
 /// Isi payload pesan bot.
 abstract final class JenisPayload {
   static const teks = 'teks';
   static const draf = 'draf';
   static const transfer = 'transfer';
+  static const laporan = 'laporan';
 }
 
 /// Mengatur alur chat: kirim pesan, baca dengan parser, simpan kartu ke database.
+/// Kalimat yang tidak dipahami parser dan pertanyaan bebas diteruskan ke [ai] (kalau ada).
 class PengendaliChat extends ChangeNotifier {
-  PengendaliChat(this.toko, {DateTime Function()? jam}) : _jam = jam ?? DateTime.now;
+  PengendaliChat(this.toko, {DateTime Function()? jam, this.ai}) : _jam = jam ?? DateTime.now;
 
   final TokoKeuangan toko;
   final DateTime Function() _jam;
+
+  /// `null` = chat hanya memakai kamus, tanpa AI.
+  final LayananAi? ai;
 
   List<PesanChat> pesan = const [];
   StatusMuat status = StatusMuat.memuat;
@@ -58,12 +66,27 @@ class PengendaliChat extends ChangeNotifier {
     notifyListeners();
   }
 
-  Future<void> _botBilang(String teks, {List<String> saran = const [], String intent = 'lainnya'}) async {
+  Future<void> _botBilang(String teks,
+      {List<String> saran = const [], String intent = 'lainnya', bool dariAi = false}) async {
     await _tambah(await toko.repo.tambahChat(
       peran: Peran.bot,
       isi: teks,
       intent: intent,
-      payload: {'jenis': JenisPayload.teks, if (saran.isNotEmpty) 'saran': saran},
+      payload: {'jenis': JenisPayload.teks, if (saran.isNotEmpty) 'saran': saran, if (dariAi) 'ai': true},
+    ));
+  }
+
+  Future<void> _kirimDraf(List<DrafChat> draf, {String? isi, bool dariAi = false}) async {
+    await _tambah(await toko.repo.tambahChat(
+      peran: Peran.bot,
+      isi: isi ?? 'Aku menemukan ${draf.length} transaksi. Cek dulu sebelum disimpan ya.',
+      intent: 'catat',
+      payload: {
+        'jenis': JenisPayload.draf,
+        'draf': [for (final d in draf) d.keJson()],
+        'diringkas': false,
+        if (dariAi) 'ai': true,
+      },
     ));
   }
 
@@ -74,21 +97,17 @@ class PengendaliChat extends ChangeNotifier {
     mengirim = true;
     notifyListeners();
     try {
-      final jawaban = _parser().jawab(t);
+      final parser = _parser();
+      final jawaban = parser.jawab(t);
       await _tambah(await toko.repo.tambahChat(peran: Peran.user, isi: t, intent: jawaban.intent));
       switch (jawaban) {
         case JawabanDraf(:final draf):
-          final n = draf.length;
-          await _tambah(await toko.repo.tambahChat(
-            peran: Peran.bot,
-            isi: 'Aku menemukan $n transaksi. Cek dulu sebelum disimpan ya.',
-            intent: 'catat',
-            payload: {'jenis': JenisPayload.draf, 'draf': [for (final d in draf) d.keJson()], 'diringkas': false},
-          ));
+          await _tebakKategori(t, draf);
+          await _kirimDraf(draf);
         case JawabanTransfer(:final dariId, :final keId, :final nominal, :final tanggal):
           await _tambah(await toko.repo.tambahChat(
             peran: Peran.bot,
-            isi: 'Aku menemukan 1 transfer. Cek dulu ya.',
+            isi: dariId == null ? 'Aku menemukan 1 isi saldo. Cek dulu ya.' : 'Aku menemukan 1 transfer. Cek dulu ya.',
             intent: 'transfer',
             payload: {
               'jenis': JenisPayload.transfer,
@@ -99,6 +118,18 @@ class PengendaliChat extends ChangeNotifier {
               'status': 'draf',
             },
           ));
+        case JawabanLaporan(:final periode):
+          final l = Laporan.hitung(toko, periode, _jam());
+          await _tambah(await toko.repo.tambahChat(
+            peran: Peran.bot,
+            isi: l.kalimatSingkat,
+            intent: 'laporan',
+            payload: {'jenis': JenisPayload.laporan, 'periode': periode.name, 'acuan': tanggalISO(_jam())},
+          ));
+        case JawabanTeks(intent: 'tanya'):
+          await _jawabPertanyaan(t, parser, jawaban);
+        case JawabanTeks(bingung: true) when ai != null:
+          await _bacaDenganAi(t, jawaban);
         case JawabanTeks(:final teks, :final saran, :final intent):
           await _botBilang(teks, saran: saran, intent: intent);
       }
@@ -106,6 +137,100 @@ class PengendaliChat extends ChangeNotifier {
       mengirim = false;
       notifyListeners();
     }
+  }
+
+  // ---------------- AI ----------------
+
+  /// Kata yang belum ada di kamus ("sepatu 250k"): minta AI menebak kategorinya.
+  /// Nominal dan tanggal tetap dari parser. Kalau AI gagal, draf tetap masuk Lainnya.
+  Future<void> _tebakKategori(String t, List<DrafChat> draf) async {
+    final ai = this.ai;
+    final perlu = draf.where((d) => d.takDikenal).toList();
+    if (ai == null || perlu.isEmpty) return;
+    final HasilBacaAi hasil;
+    try {
+      hasil = await ai.bacaKalimat(t, kategori: toko.kategori, dompet: toko.dompet, hariIni: tanggalSaja(_jam()));
+    } catch (_) {
+      return;
+    }
+    final sisa = [...hasil.transaksi];
+    for (final d in perlu) {
+      final i = sisa.indexWhere((x) => x.nominal == d.nominal && x.jenis == d.jenis);
+      if (i < 0) continue;
+      final x = sisa.removeAt(i);
+      final k = toko.kategoriById(x.kategoriId);
+      if (k == null || k.jenis != d.jenis || k.ikon == 'lain') continue;
+      d.kategoriId = k.id;
+      d.tebakanAi = true;
+      if (x.kataKunci.isNotEmpty) d.kata = x.kataKunci;
+    }
+  }
+
+  /// Kalimat yang sama sekali tidak dipahami parser ("beli sepatu dua ratus ribu"): AI membaca semuanya.
+  Future<void> _bacaDenganAi(String t, JawabanTeks cadangan) async {
+    final HasilBacaAi hasil;
+    try {
+      hasil = await ai!.bacaKalimat(t, kategori: toko.kategori, dompet: toko.dompet, hariIni: tanggalSaja(_jam()));
+    } on GagalAi catch (e) {
+      await _botBilang('${e.pesan} ${cadangan.teks}', saran: cadangan.saran);
+      return;
+    } catch (_) {
+      await _botBilang('${const GagalAi('ai_gagal').pesan} ${cadangan.teks}', saran: cadangan.saran);
+      return;
+    }
+    final hariIni = tanggalSaja(_jam());
+    final dompetUtama = toko.dompetDefault() ?? (toko.dompet.isEmpty ? '' : toko.dompet.first.id);
+    final cap = DateTime.now().microsecondsSinceEpoch.toRadixString(36);
+    final draf = <DrafChat>[];
+    for (final x in hasil.transaksi) {
+      final k = toko.kategoriById(x.kategoriId);
+      if (k == null || k.jenis != x.jenis || x.nominal <= 0 || x.nominal > 999999999999) continue;
+      final deskripsi = x.deskripsi.trim().isEmpty ? k.nama : x.deskripsi.trim();
+      draf.add(DrafChat(
+        id: 'ai$cap${draf.length}',
+        jenis: k.jenis,
+        nominal: x.nominal,
+        kategoriId: k.id,
+        // Patokannya Lainnya: kalau disimpan dengan kategori lain, kata kuncinya diingat untuk lain kali.
+        kategoriOtomatisId: toko.kategoriLainnya(k.jenis)?.id ?? k.id,
+        dompetId: toko.dompetById(x.dompetId ?? '') != null ? x.dompetId! : dompetUtama,
+        deskripsi: deskripsi.length > 60 ? deskripsi.substring(0, 60).trim() : deskripsi,
+        tanggal: x.tanggal.isAfter(hariIni) ? hariIni : tanggalSaja(x.tanggal),
+        kata: x.kataKunci.isNotEmpty ? x.kataKunci : deskripsi.toLowerCase(),
+        tebakanAi: true,
+      ));
+    }
+    if (draf.isEmpty) {
+      await _botBilang(hasil.balasan.isEmpty ? cadangan.teks : hasil.balasan, saran: cadangan.saran, dariAi: true);
+      return;
+    }
+    await _kirimDraf(draf,
+        isi: 'Aku membaca kalimatmu dengan bantuan AI dan menemukan ${draf.length} transaksi. '
+            'Cek nominal dan kategorinya dulu ya.',
+        dariAi: true);
+  }
+
+  /// Pertanyaan umum dijawab langsung dari catatan. Sisanya ke AI dengan ringkasan angka.
+  Future<void> _jawabPertanyaan(String t, ParserChat parser, JawabanTeks cadangan) async {
+    final lokal = jawabLokal(t, toko, parser, _jam());
+    if (lokal != null) {
+      await _botBilang(lokal, intent: 'tanya');
+      return;
+    }
+    final ai = this.ai;
+    if (ai == null) {
+      await _botBilang(cadangan.teks, saran: cadangan.saran, intent: 'tanya');
+      return;
+    }
+    String jawaban;
+    try {
+      jawaban = await ai.tanya(t, ringkasanUntukAi(toko, _jam()));
+    } catch (e) {
+      final g = e is GagalAi ? e : const GagalAi('ai_gagal');
+      await _botBilang('${g.pesan} ${cadangan.teks}', saran: cadangan.saran, intent: 'tanya');
+      return;
+    }
+    await _botBilang(jawaban, intent: 'tanya', dariAi: true);
   }
 
   // ---------------- Kartu draf transaksi ----------------
@@ -192,23 +317,34 @@ class PengendaliChat extends ChangeNotifier {
         final terkini = _terbaru(p);
         final m = terkini.payload!;
         if (m['status'] != 'draf') return;
+        final dariId = m['dari'] as String?;
+        final nominal = (m['nominal'] as num).toInt();
         final id = await toko.tambahTransfer(
-          dariId: m['dari'] as String,
+          dariId: dariId,
           keId: m['ke'] as String,
-          nominal: (m['nominal'] as num).toInt(),
+          nominal: nominal,
           tanggal: bacaTanggalISO(m['tanggal'] as String),
         );
         await _ubahTransfer(terkini, {'status': 'tersimpan', 'transfer_id': id});
-        final dari = toko.dompetById(m['dari'] as String), ke = toko.dompetById(m['ke'] as String);
-        await _botBilang('Transfer tercatat. Saldo ${dari?.nama} sekarang ${rupiah(toko.saldoDompet(dari?.id ?? ''))}, '
-            '${ke?.nama} ${rupiah(toko.saldoDompet(ke?.id ?? ''))}.');
+        final ke = toko.dompetById(m['ke'] as String);
+        final saldoKe = rupiah(toko.saldoDompet(ke?.id ?? ''));
+        if (dariId == null) {
+          await _botBilang('Saldo ${ke?.nama} bertambah ${rupiah(nominal)}, sekarang $saldoKe. '
+              'Tidak dihitung sebagai pemasukan.');
+          return;
+        }
+        final dari = toko.dompetById(dariId);
+        await _botBilang('Transfer tercatat. Saldo ${dari?.nama} sekarang ${rupiah(toko.saldoDompet(dariId))}, '
+            '${ke?.nama} $saldoKe.');
       });
 
   Future<void> batalTransfer(PesanChat p) => _proses(p.id, () async {
         final terkini = _terbaru(p);
         if (terkini.payload!['status'] != 'draf') return;
         await _ubahTransfer(terkini, {'status': 'batal'});
-        await _botBilang('Oke, transfernya tidak dicatat.');
+        await _botBilang(terkini.payload!['dari'] == null
+            ? 'Oke, isi saldonya tidak dicatat.'
+            : 'Oke, transfernya tidak dicatat.');
       });
 
   Future<void> _ubahTransfer(PesanChat p, Map<String, dynamic> ubah) async {

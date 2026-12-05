@@ -27,8 +27,9 @@ abstract class RepoKeuangan {
   Future<void> ubahDompet(String id, {required String nama, required String tipe, required int saldoAwal});
   Future<void> hapusDompet(String id);
 
+  /// [dariId] `null` = isi saldo dari luar DuitChat.
   Future<String> tambahTransfer({
-    required String dariId,
+    required String? dariId,
     required String keId,
     required int nominal,
     required DateTime tanggal,
@@ -160,7 +161,7 @@ class RepoSupabase implements RepoKeuangan {
 
   @override
   Future<String> tambahTransfer({
-    required String dariId,
+    required String? dariId,
     required String keId,
     required int nominal,
     required DateTime tanggal,

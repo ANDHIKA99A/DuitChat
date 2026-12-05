@@ -44,6 +44,10 @@ Future<void> bukaFormTransaksi(
   } else if (hasil == HasilForm.dihapus && awal != null) {
     messenger.showSnackBar(SnackBar(
       content: const Text('Transaksi dihapus.'),
+      // Sejak Flutter 3.35, SnackBar yang punya tombol tidak hilang sendiri kecuali persist: false.
+      // Tanpa ini, pesannya menutupi kotak ketik chat terus-menerus.
+      persist: false,
+      duration: const Duration(seconds: 5),
       action: SnackBarAction(
         label: 'Batalkan',
         onPressed: () async {

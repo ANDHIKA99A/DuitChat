@@ -45,7 +45,7 @@ DuitChat/
 1. [x] Buat repo: README, `.gitignore`, `.env.example`
 2. [x] Minggu 1: login, tabel database, input manual, halaman Transaksi
 3. [x] Minggu 2: halaman chat, parser kamus kata kunci, kartu konfirmasi
-4. [ ] Minggu 3: sambungkan AI untuk kalimat yang tidak dikenali, laporan teks/PDF + diagram
+4. [x] Minggu 3: sambungkan AI untuk kalimat yang tidak dikenali, laporan teks/PDF + diagram, isi saldo dompet
 5. [ ] Minggu 4: celengan kalender, beranda, rapikan UI, screenshot, rilis APK
 
 ## Teknologi
@@ -58,6 +58,18 @@ DuitChat/
 | Diagram & PDF | `fl_chart` dan paket `pdf` |
 
 Flutter dipilih karena target utamanya HP Android, rencananya merilis APK, dan fitur deteksi notifikasi bank (versi 2) hanya bisa dibuat di aplikasi Android asli.
+
+## Menyalakan AI (Gemini lewat Edge Function)
+
+Chat tetap jalan tanpa AI, memakai kamus kata kunci. AI hanya dipanggil untuk kata yang belum dikenal kamus, kalimat yang tidak dipahami parser, dan pertanyaan bebas. Pertanyaan umum ("saldo gopay berapa?") dihitung langsung di aplikasi.
+
+1. Jalankan `supabase/migrations/20261205000003_isi_saldo.sql` dan `20261205000004_kuota_ai.sql` di SQL Editor Supabase.
+2. Buat API key di [Google AI Studio](https://aistudio.google.com/apikey).
+3. Di dashboard Supabase, buka **Edge Functions**, buat fungsi bernama `jago-ai`, lalu tempel isi `supabase/functions/jago-ai/index.ts`.
+4. Di pengaturan fungsi, matikan **Verify JWT**. Fungsi ini memeriksa login sendiri lewat `auth.getUser()`.
+5. Di **Edge Functions > Secrets**, tambahkan `GEMINI_API_KEY`. Model bawaannya `gemini-flash-latest`. Untuk memakai model lain, tambahkan secret `GEMINI_MODEL`.
+
+Tiap pengguna bisa memakai AI 30 kali sehari (tabel `ai_pemakaian`). Yang dikirim ke AI hanya kalimat chat, nama kategori dan dompet, atau ringkasan angka per kategori. Catatan per transaksi tidak ikut dikirim.
 
 ## Keamanan
 

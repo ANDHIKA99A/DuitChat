@@ -1,5 +1,6 @@
 import 'package:duitchat/chat/parser.dart';
 import 'package:duitchat/data/model.dart';
+import 'package:duitchat/transaksi/periode.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -176,8 +177,13 @@ void main() {
       expect((j as JawabanTeks).teks, contains('Dompetmu sekarang: Cash'));
     });
 
-    test('laporan, nabung, dan pertanyaan dijawab jujur bahwa fiturnya menyusul', () {
-      expect(parser().jawab('laporan minggu ini').intent, 'laporan');
+    test('laporan membaca periodenya', () {
+      expect((parser().jawab('laporan minggu ini') as JawabanLaporan).periode, Periode.mingguIni);
+      expect((parser().jawab('rekap bulan lalu dong') as JawabanLaporan).periode, Periode.bulanLalu);
+      expect((parser().jawab('laporan') as JawabanLaporan).periode, Periode.bulanIni);
+    });
+
+    test('nabung dan pertanyaan punya maksud masing-masing', () {
       expect(parser().jawab('nabung 10k').intent, 'nabung');
       expect(parser().jawab('berapa pengeluaran minggu ini?').intent, 'tanya');
     });
@@ -187,6 +193,38 @@ void main() {
       expect(halo.saran, isNotEmpty);
       final bingung = parser().jawab('blablabla') as JawabanTeks;
       expect(bingung.teks, contains('belum menangkap'));
+    });
+  });
+
+  group('Isi saldo', () {
+    final p = parser(dompet: const [cash, bca, gopay]);
+
+    test('berbagai cara menulis isi saldo ke dompet yang ada', () {
+      for (final kalimat in ['tambah 100k ke gopay', 'isi gopay 100k', 'top up gopay 100rb', 'topup saldo gopay 100k',
+          'isi saldo ke gopay 100.000', 'tambah goban ke gopay']) {
+        final j = p.jawab(kalimat);
+        expect(j, isA<JawabanTransfer>(), reason: kalimat);
+        final t = j as JawabanTransfer;
+        expect((t.dariId, t.keId), (null, 'gopay'), reason: kalimat);
+      }
+      expect((p.jawab('tambah 100k ke gopay') as JawabanTransfer).nominal, 100000);
+      expect((p.jawab('tambah saldo cash 50k') as JawabanTransfer).keId, 'cash');
+    });
+
+    test('kalau disebut asalnya, jadi transfer antardompet', () {
+      final t = p.jawab('top up gopay 100k dari bca') as JawabanTransfer;
+      expect((t.dariId, t.keId, t.nominal), ('bca', 'gopay', 100000));
+    });
+
+    test('pengeluaran yang memakai kata isi tetap pengeluaran', () {
+      for (final kalimat in ['isi bensin 50k pakai gopay', 'isi pulsa 20k', 'tambah kopi 10k', 'isi bensin di gopay 50k']) {
+        expect(p.jawab(kalimat), isA<JawabanDraf>(), reason: kalimat);
+      }
+    });
+
+    test('dompet populer yang belum dibuat diberi tahu', () {
+      final j = parser().jawab('top up ovo 50k') as JawabanTeks;
+      expect(j.teks, contains('Dompet "ovo" belum ada'));
     });
   });
 }
