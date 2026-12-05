@@ -29,3 +29,7 @@ desktop.ini
 key.properties
 
 # Aturan khusus Flutter ada di app/.gitignore
+
+# Log crash Java/Gradle
+hs_err_pid*.log
+replay_pid*.log
