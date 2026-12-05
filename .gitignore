@@ -1,0 +1,25 @@
+# Rahasia: jangan pernah di-commit
+.env
+.env.*
+!.env.example
+
+# Pengaturan lokal Claude Code (khusus komputer ini)
+.claude/settings.local.json
+
+# Dependensi dan hasil build
+node_modules/
+dist/
+build/
+
+# Log
+*.log
+npm-debug.log*
+
+# File sistem operasi dan editor
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/
+.idea/
+
+# Aturan khusus Flutter atau Laravel ditambah setelah teknologinya dipilih.
