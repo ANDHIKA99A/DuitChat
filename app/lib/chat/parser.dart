@@ -211,6 +211,7 @@ const contohPertanyaan = [
   'kategori apa paling boros bulan ini?',
   'berapa habis buat makan minggu ini?',
   'rata-rata pengeluaran per hari?',
+  'berapa kekayaan bersihku?',
 ];
 
 /// Membaca kalimat chat dan mengubahnya jadi draf transaksi, transfer, atau balasan teks.

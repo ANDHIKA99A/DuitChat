@@ -20,6 +20,17 @@ String? jawabLokal(String teks, TokoKeuangan toko, ParserChat parser, DateTime a
   final namaPeriode = periode.label.toLowerCase();
   final hariIniDisebut = RegExp(r'\bhari\s+ini\b').hasMatch(t);
 
+  // Kekayaan bersih / aset
+  if (RegExp(r'\b(kekayaan|harta|aset|asset)\b').hasMatch(t)) {
+    final bagian = [
+      'dompet ${rupiah(toko.totalSaldo)}',
+      if (toko.totalDiCelengan > 0) 'celengan ${rupiah(toko.totalDiCelengan)}',
+      'aset ${rupiah(toko.totalAset)}',
+    ].join(' + ');
+    final saran = toko.aset.isEmpty ? ' Aset bisa ditambah di Beranda, bagian Aset.' : '';
+    return 'Kekayaan bersihmu ${rupiah(toko.kekayaanBersih)}: $bagian.$saran';
+  }
+
   // Saldo
   if (RegExp(r'\b(saldo|sisa uang|sisa duit|uangku|duitku)\b').hasMatch(t) &&
       !RegExp(r'\b(kenapa|mengapa|gimana|bagaimana|cara)\b').hasMatch(t)) {
@@ -113,5 +124,14 @@ Map<String, dynamic> ringkasanUntukAi(TokoKeuangan toko, DateTime acuan) {
     'bulan_lalu': periode(Periode.bulanLalu),
     'dompet': [for (final d in toko.dompet) {'nama': d.nama, 'tipe': d.labelTipe, 'saldo': toko.saldoDompet(d.id)}],
     'total_saldo': toko.totalSaldo,
+    'uang_di_celengan': toko.totalDiCelengan,
+    // Hanya total per jenis, tanpa nama aset.
+    'aset_per_jenis': {
+      for (final j in Aset.jenisLabel.keys)
+        if (toko.aset.any((a) => a.jenis == j))
+          Aset.jenisLabel[j]: toko.aset.where((a) => a.jenis == j).fold<int>(0, (s, a) => s + a.nilai),
+    },
+    'total_aset': toko.totalAset,
+    'kekayaan_bersih': toko.kekayaanBersih,
   };
 }

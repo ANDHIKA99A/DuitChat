@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../aset/form_aset.dart';
 import '../data/model.dart';
 import '../data/toko_keuangan.dart';
 import '../dompet/form_dompet.dart';
@@ -11,8 +12,8 @@ import '../util/format.dart';
 
 export '../util/format.dart' show rupiah;
 
-/// Beranda: total saldo, pemasukan/pengeluaran bulan ini, dompet, dan transaksi terakhir.
-/// Versi lengkap seperti prototipe (aset, celengan, Mode AI) menyusul di Minggu 4.
+/// Beranda: total saldo, kekayaan bersih, pemasukan/pengeluaran bulan ini, dompet, aset, dan transaksi terakhir.
+/// Versi lengkap seperti prototipe (header hijau, pill, Mode AI) menyusul di Minggu 4.
 class BerandaPage extends StatelessWidget {
   const BerandaPage({super.key, required this.toko, required this.onLihatSemua});
 
@@ -35,7 +36,13 @@ class BerandaPage extends StatelessWidget {
                   style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: Warna.tinta)),
               Text(tanggalPanjang(hariIni()), style: const TextStyle(color: Warna.tinta2)),
               const SizedBox(height: 16),
-              _KartuSaldo(total: toko.totalSaldo, diCelengan: toko.totalDiCelengan, masuk: bulan.masuk, keluar: bulan.keluar),
+              _KartuSaldo(
+                total: toko.totalSaldo,
+                diCelengan: toko.totalDiCelengan,
+                aset: toko.totalAset,
+                masuk: bulan.masuk,
+                keluar: bulan.keluar,
+              ),
               const SizedBox(height: 10),
               FilledButton.tonalIcon(
                 onPressed: () => bukaLaporan(context, toko),
@@ -70,6 +77,46 @@ class BerandaPage extends StatelessWidget {
                     ),
                   ),
               ]),
+              const SizedBox(height: 24),
+              _Judul('Aset',
+                  aksi: toko.aset.isEmpty
+                      ? null
+                      : TextButton.icon(
+                          onPressed: () => bukaFormAset(context, toko),
+                          icon: const Icon(Icons.add),
+                          label: const Text('Aset'),
+                        )),
+              if (toko.aset.isEmpty)
+                KotakKosong(
+                  judul: 'Belum ada aset',
+                  teks: 'Catat barang berharga seperti emas, motor, atau tabungan berjangka '
+                      'supaya kekayaan bersihmu terlihat utuh.',
+                  aksi: FilledButton.tonal(
+                    onPressed: () => bukaFormAset(context, toko),
+                    child: const Text('Tambah aset'),
+                  ),
+                )
+              else
+                KartuDaftar(children: [
+                  for (final a in toko.aset)
+                    ListTile(
+                      minTileHeight: 64,
+                      onTap: () => bukaFormAset(context, toko, aset: a),
+                      leading: CircleAvatar(
+                        backgroundColor: Warna.mint,
+                        child: Icon(ikonAset(a.jenis), color: Warna.utama),
+                      ),
+                      title: Text(a.nama, style: const TextStyle(fontWeight: FontWeight.w700)),
+                      subtitle: Text('${a.labelJenis} · perkiraan'),
+                      trailing: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(rupiah(a.nilai), style: const TextStyle(fontWeight: FontWeight.w800, fontSize: 15)),
+                          const Icon(Icons.chevron_right, color: Warna.tinta2),
+                        ],
+                      ),
+                    ),
+                ]),
               const SizedBox(height: 24),
               _Judul('Transaksi terakhir',
                   aksi: terakhir.isEmpty ? null : TextButton(onPressed: onLihatSemua, child: const Text('Lihat semua'))),
@@ -124,12 +171,19 @@ class _Judul extends StatelessWidget {
 
 /// Kartu hijau sage: total saldo semua dompet, plus masuk/keluar bulan ini.
 class _KartuSaldo extends StatelessWidget {
-  const _KartuSaldo({required this.total, required this.diCelengan, required this.masuk, required this.keluar});
+  const _KartuSaldo({
+    required this.total,
+    required this.diCelengan,
+    required this.aset,
+    required this.masuk,
+    required this.keluar,
+  });
 
   final int total;
 
   /// Uang di celengan sudah keluar dari saldo dompet, jadi ditampilkan terpisah.
   final int diCelengan;
+  final int aset;
   final int masuk;
   final int keluar;
 
@@ -150,7 +204,15 @@ class _KartuSaldo extends StatelessWidget {
             child: Text(rupiah(total),
                 style: const TextStyle(color: Colors.white, fontSize: 32, fontWeight: FontWeight.w800)),
           ),
-          if (diCelengan > 0) Text('Di celengan ${rupiah(diCelengan)}', style: const TextStyle(color: terang)),
+          if (diCelengan > 0 || aset > 0) ...[
+            const SizedBox(height: 6),
+            Text('Kekayaan bersih ${rupiah(total + diCelengan + aset)}',
+                style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w800, fontSize: 16)),
+            Text(
+              ['dompet', if (diCelengan > 0) 'celengan ${rupiah(diCelengan)}', if (aset > 0) 'aset ${rupiah(aset)}'].join(' + '),
+              style: const TextStyle(color: terang, fontSize: 13),
+            ),
+          ],
           const SizedBox(height: 14),
           Row(
             children: [

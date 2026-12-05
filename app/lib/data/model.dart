@@ -287,3 +287,34 @@ class Setoran {
         dibuat: DateTime.parse(m['created_at'] as String),
       );
 }
+
+/// Barang berharga dengan nilai perkiraan (kalau dijual hari ini). Ikut dihitung di kekayaan bersih.
+class Aset {
+  const Aset({required this.id, required this.nama, required this.jenis, required this.nilai});
+
+  final String id;
+  final String nama;
+
+  /// emas, kendaraan, properti, investasi, lainnya (enum `jenis_aset` di database).
+  final String jenis;
+  final int nilai;
+
+  static const kolom = 'id, nama, jenis, nilai';
+
+  static const jenisLabel = {
+    'emas': 'Emas',
+    'kendaraan': 'Kendaraan',
+    'properti': 'Properti',
+    'investasi': 'Investasi',
+    'lainnya': 'Lainnya',
+  };
+
+  String get labelJenis => jenisLabel[jenis] ?? jenis;
+
+  factory Aset.dariMap(Map<String, dynamic> m) => Aset(
+        id: m['id'] as String,
+        nama: m['nama'] as String,
+        jenis: m['jenis'] as String,
+        nilai: (m['nilai'] as num).toInt(),
+      );
+}

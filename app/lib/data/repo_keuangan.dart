@@ -56,6 +56,11 @@ abstract class RepoKeuangan {
   });
   Future<void> hapusSetoran(String id);
 
+  Future<List<Aset>> ambilAset();
+  Future<void> tambahAset({required String nama, required String jenis, required int nilai});
+  Future<void> ubahAset(String id, {required String nama, required String jenis, required int nilai});
+  Future<void> hapusAset(String id);
+
   /// Hapus semua pesan chat. Transaksi yang dicatat lewat chat tetap ada.
   Future<void> hapusRiwayatChat();
 
@@ -296,6 +301,25 @@ class RepoSupabase implements RepoKeuangan {
 
   @override
   Future<void> hapusSetoran(String id) => _db.from('savings_deposits').delete().eq('id', id);
+
+  // ---------------- Aset ----------------
+
+  @override
+  Future<List<Aset>> ambilAset() async {
+    final rows = await _db.from('assets').select(Aset.kolom).order('created_at');
+    return rows.map(Aset.dariMap).toList();
+  }
+
+  @override
+  Future<void> tambahAset({required String nama, required String jenis, required int nilai}) =>
+      _db.from('assets').insert({'user_id': _uid, 'nama': nama.trim(), 'jenis': jenis, 'nilai': nilai});
+
+  @override
+  Future<void> ubahAset(String id, {required String nama, required String jenis, required int nilai}) =>
+      _db.from('assets').update({'nama': nama.trim(), 'jenis': jenis, 'nilai': nilai}).eq('id', id);
+
+  @override
+  Future<void> hapusAset(String id) => _db.from('assets').delete().eq('id', id);
 
   // Satu panggilan fungsi database (migrasi 005): semua terhapus sekaligus atau tidak sama sekali.
   @override

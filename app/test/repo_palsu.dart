@@ -215,6 +215,29 @@ class RepoPalsu implements RepoKeuangan {
     setoran = setoran.where((s) => s.id != id).toList();
   }
 
+  List<Aset> aset = [];
+
+  @override
+  Future<List<Aset>> ambilAset() async => [...aset];
+
+  @override
+  Future<void> tambahAset({required String nama, required String jenis, required int nilai}) async {
+    _cekGagal();
+    aset = [...aset, Aset(id: _id('a'), nama: nama.trim(), jenis: jenis, nilai: nilai)];
+  }
+
+  @override
+  Future<void> ubahAset(String id, {required String nama, required String jenis, required int nilai}) async {
+    _cekGagal();
+    aset = [for (final a in aset) a.id == id ? Aset(id: id, nama: nama.trim(), jenis: jenis, nilai: nilai) : a];
+  }
+
+  @override
+  Future<void> hapusAset(String id) async {
+    _cekGagal();
+    aset = aset.where((a) => a.id != id).toList();
+  }
+
   @override
   Future<void> hapusRiwayatChat() async {
     _cekGagal();
@@ -230,6 +253,7 @@ class RepoPalsu implements RepoKeuangan {
     chat = [];
     celengan = [];
     setoran = [];
+    aset = [];
     dompet = [for (final d in dompet) Dompet(id: d.id, nama: d.nama, tipe: d.tipe, saldoAwal: 0)];
   }
 }

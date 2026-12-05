@@ -88,6 +88,12 @@ Buat target (misalnya "HP baru", Rp1.500.000, Rp20.000 per hari), lalu setor tia
 - Menghapus target mengembalikan semua setorannya ke dompet asal.
 - Butuh `supabase/migrations/20261205000006_celengan_dompet.sql` dijalankan di SQL Editor.
 
+## Aset & kekayaan bersih
+
+Di Beranda, bagian Aset: catat emas, kendaraan, properti, investasi, atau barang lain dengan nilai perkiraan kalau dijual hari ini.
+
+**Kekayaan bersih = saldo semua dompet + uang di celengan + nilai aset.** Belum ada fitur utang, jadi belum ada yang dikurangkan. Tanyakan ke Jago: "berapa kekayaan bersihku?". Kalau pertanyaan diteruskan ke AI, yang dikirim hanya total aset per jenis, tanpa nama asetnya.
+
 ## Membuat APK rilis yang kecil
 
 ```

@@ -27,6 +27,7 @@ class TokoKeuangan extends ChangeNotifier {
 
   /// Urut dari yang paling lama.
   List<Setoran> setoran = const [];
+  List<Aset> aset = const [];
 
   Future<void> muat() async {
     status = StatusMuat.memuat;
@@ -41,6 +42,7 @@ class TokoKeuangan extends ChangeNotifier {
         repo.ambilTransfer(),
         repo.ambilCelengan(),
         repo.ambilSetoran(),
+        repo.ambilAset(),
       ]);
       nama = hasil[0] as String;
       kategori = hasil[1] as List<Kategori>;
@@ -50,6 +52,7 @@ class TokoKeuangan extends ChangeNotifier {
       transfer = hasil[5] as List<Transfer>;
       celengan = hasil[6] as List<Celengan>;
       setoran = hasil[7] as List<Setoran>;
+      aset = hasil[8] as List<Aset>;
       status = StatusMuat.siap;
     } catch (_) {
       status = StatusMuat.gagal;
@@ -216,6 +219,34 @@ class TokoKeuangan extends ChangeNotifier {
   /// Semua uang yang sedang ada di celengan.
   int get totalDiCelengan => setoran.fold(0, (a, s) => a + s.nominal);
 
+  // ---------------- Aset ----------------
+
+  Future<void> _segarkanAset() async {
+    aset = await repo.ambilAset();
+    notifyListeners();
+  }
+
+  Future<void> tambahAset({required String nama, required String jenis, required int nilai}) async {
+    await repo.tambahAset(nama: nama, jenis: jenis, nilai: nilai);
+    await _segarkanAset();
+  }
+
+  Future<void> ubahAset(String id, {required String nama, required String jenis, required int nilai}) async {
+    await repo.ubahAset(id, nama: nama, jenis: jenis, nilai: nilai);
+    await _segarkanAset();
+  }
+
+  Future<void> hapusAset(String id) async {
+    await repo.hapusAset(id);
+    await _segarkanAset();
+  }
+
+  int get totalAset => aset.fold(0, (a, x) => a + x.nilai);
+
+  /// Kekayaan bersih = saldo semua dompet + uang di celengan + nilai aset.
+  /// (Belum ada fitur utang, jadi tidak ada yang dikurangkan.)
+  int get kekayaanBersih => totalSaldo + totalDiCelengan + totalAset;
+
   // ---------------- Reset ----------------
 
   /// Hapus semua transaksi, transfer, dan chat di server, saldo awal dompet jadi 0, lalu muat ulang.
@@ -227,12 +258,14 @@ class TokoKeuangan extends ChangeNotifier {
       repo.ambilTransfer(),
       repo.ambilCelengan(),
       repo.ambilSetoran(),
+      repo.ambilAset(),
     ]);
     dompet = hasil[0] as List<Dompet>;
     transaksi = hasil[1] as List<Transaksi>;
     transfer = hasil[2] as List<Transfer>;
     celengan = hasil[3] as List<Celengan>;
     setoran = hasil[4] as List<Setoran>;
+    aset = hasil[5] as List<Aset>;
     notifyListeners();
   }
 

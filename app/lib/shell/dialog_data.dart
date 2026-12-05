@@ -58,6 +58,7 @@ class _DialogResetState extends State<_DialogReset> {
             const Text('• Semua transaksi pengeluaran dan pemasukan\n'
                 '• Semua transfer dan isi saldo\n'
                 '• Semua target celengan dan setorannya\n'
+                '• Semua aset\n'
                 '• Riwayat chat\n'
                 '• Saldo awal semua dompet jadi Rp0'),
             const SizedBox(height: 8),
