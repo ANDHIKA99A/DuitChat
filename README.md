@@ -34,6 +34,8 @@ Alasan desain dan batasan prototipe ada di [prototype/CATATAN-DESAIN.md](prototy
 DuitChat/
 ├── app/                Aplikasi Flutter (Android)
 ├── prototype/          Prototipe tampilan (HTML + server statis kecil)
+├── supabase/
+│   └── migrations/     Skema database (tabel, RLS) dan kategori bawaan, dijalankan berurutan
 ├── .env.example        Contoh variabel lingkungan (salin jadi .env)
 └── README.md
 ```
