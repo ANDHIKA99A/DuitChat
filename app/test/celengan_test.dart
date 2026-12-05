@@ -173,6 +173,7 @@ void main() {
       await t.pump();
       expect(find.textContaining('Selesai dalam 3 hari'), findsOneWidget);
       await t.tap(find.text('Buat target'));
+      await t.pump(const Duration(seconds: 2));
       await t.pumpAndSettle();
 
       expect(r.celengan.single.nama, 'Sepeda');
@@ -191,6 +192,7 @@ void main() {
       // Nominal sudah terisi sesuai target harian, dompet bawaan Cash.
       await t.ensureVisible(find.widgetWithText(FilledButton, 'Setor'));
       await t.tap(find.widgetWithText(FilledButton, 'Setor'));
+      await t.pump(const Duration(seconds: 2));
       await t.pumpAndSettle();
 
       expect(r.setoran.single.nominal, 20000);

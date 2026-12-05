@@ -3,9 +3,10 @@ import 'package:material_ui/material_ui.dart';
 import '../data/model.dart';
 import '../data/pesan_error.dart';
 import '../data/toko_keuangan.dart';
-import '../dompet/form_dompet.dart' show ikonDompet;
 import '../theme.dart';
+import '../util/isi_tombol.dart';
 import '../util/format.dart';
+import '../util/ikon3d.dart';
 
 /// Lembar setor untuk satu tanggal: setoran yang sudah ada (bisa dihapus) dan form setor baru.
 Future<String?> bukaSetor(BuildContext context, TokoKeuangan toko, Celengan c, DateTime tanggal) =>
@@ -33,6 +34,7 @@ class _SetorCelenganState extends State<SetorCelengan> {
   final _nominal = TextEditingController();
   late String? _dompetId = widget.toko.dompetDefault();
   bool _memproses = false;
+  bool _berhasil = false;
   String? _error;
 
   @override
@@ -65,6 +67,7 @@ class _SetorCelenganState extends State<SetorCelengan> {
       _memproses = true;
       _error = null;
     });
+    final sejak = Stopwatch()..start();
     try {
       await widget.toko.tambahSetoran(
         celenganId: widget.celengan.id,
@@ -72,6 +75,9 @@ class _SetorCelenganState extends State<SetorCelengan> {
         nominal: n,
         tanggal: widget.tanggal,
       );
+      await jedaSelesai(sejak, () {
+        if (mounted) setState(() => _berhasil = true);
+      });
       final info = widget.toko.infoCelengan(widget.celengan);
       final tercoret = info.setoranPada(widget.tanggal) >= widget.celengan.harian;
       if (mounted) {
@@ -132,7 +138,7 @@ class _SetorCelenganState extends State<SetorCelengan> {
                   for (final s in ada)
                     ListTile(
                       contentPadding: EdgeInsets.zero,
-                      leading: Icon(ikonDompet(toko.dompetById(s.dompetId)?.tipe ?? '')),
+                      leading: KotakIkon3D(ikon3dDompet(toko.dompetById(s.dompetId)?.tipe ?? '', toko.dompetById(s.dompetId)?.nama ?? ''), ukuran: 40),
                       title: Text(rupiah(s.nominal), style: const TextStyle(fontWeight: FontWeight.w700)),
                       subtitle: Text('dari ${toko.dompetById(s.dompetId)?.nama ?? 'dompet'}'),
                       trailing: IconButton(
@@ -163,6 +169,7 @@ class _SetorCelenganState extends State<SetorCelengan> {
                     children: [
                       for (final d in toko.dompet)
                         ChoiceChip(
+                          avatar: Ikon3D(ikon3dDompet(d.tipe, d.nama), ukuran: 20),
                           label: Text('${d.nama} · ${rupiah(toko.saldoDompet(d.id))}'),
                           selected: _dompetId == d.id,
                           onSelected: _memproses ? null : (_) => setState(() => _dompetId = d.id),
@@ -179,7 +186,7 @@ class _SetorCelenganState extends State<SetorCelengan> {
                 ],
                 if (!info.tercapai) ...[
                   const SizedBox(height: 16),
-                  FilledButton(onPressed: _memproses ? null : _setor, child: const Text('Setor')),
+                  FilledButton(onPressed: _memproses ? null : _setor, child: IsiTombol('Setor', memproses: _memproses, berhasil: _berhasil)),
                 ],
               ],
             ),

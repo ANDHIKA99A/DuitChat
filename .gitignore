@@ -33,3 +33,6 @@ key.properties
 # Log crash Java/Gradle
 hs_err_pid*.log
 replay_pid*.log
+
+# Cache Supabase CLI (berisi ref proyek, bukan untuk repo)
+**/supabase/.temp/

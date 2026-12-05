@@ -174,6 +174,7 @@ void main() {
       await t.tap(find.text('Transport'));
       await t.enterText(find.widgetWithText(TextFormField, 'Catatan (opsional)'), 'Ojek ke kampus');
       await t.tap(find.text('Simpan transaksi'));
+      await t.pump(const Duration(seconds: 2));
       await t.pumpAndSettle();
 
       expect(repo.ditambah, hasLength(1));

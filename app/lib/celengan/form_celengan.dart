@@ -4,6 +4,7 @@ import '../data/model.dart';
 import '../data/pesan_error.dart';
 import '../data/toko_keuangan.dart';
 import '../theme.dart';
+import '../util/isi_tombol.dart';
 import '../transaksi/form_transaksi.dart' show nominalMaksimal;
 import '../util/format.dart';
 
@@ -35,6 +36,7 @@ class _FormCelenganState extends State<FormCelengan> {
   late final _harian = TextEditingController(text: widget.celengan == null ? '' : angkaRibuan(widget.celengan!.harian));
   late DateTime _mulai = widget.celengan?.mulai ?? hariIni();
   bool _memproses = false;
+  bool _berhasil = false;
   String? _error;
 
   bool get _ubah => widget.celengan != null;
@@ -72,6 +74,7 @@ class _FormCelenganState extends State<FormCelengan> {
     setState(() => _error = null);
     if (!_form.currentState!.validate()) return;
     setState(() => _memproses = true);
+    final sejak = Stopwatch()..start();
     final nama = _nama.text.trim();
     final target = bacaNominal(_target.text)!, harian = bacaNominal(_harian.text)!;
     try {
@@ -80,6 +83,9 @@ class _FormCelenganState extends State<FormCelengan> {
       } else {
         await widget.toko.tambahCelengan(nama: nama, target: target, harian: harian, mulai: _mulai);
       }
+      await jedaSelesai(sejak, () {
+        if (mounted) setState(() => _berhasil = true);
+      });
       if (mounted) Navigator.of(context).pop(_ubah ? 'Target disimpan.' : 'Target "$nama" dibuat. Yuk mulai nabung!');
     } catch (e) {
       if (mounted) {
@@ -209,7 +215,7 @@ class _FormCelenganState extends State<FormCelengan> {
               const SizedBox(height: 16),
               FilledButton(
                 onPressed: _memproses ? null : _simpan,
-                child: Text(_ubah ? 'Simpan' : 'Buat target'),
+                child: IsiTombol(_ubah ? 'Simpan' : 'Buat target', memproses: _memproses, berhasil: _berhasil),
               ),
               if (_ubah) ...[
                 const SizedBox(height: 8),

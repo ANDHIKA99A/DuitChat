@@ -224,7 +224,9 @@ class PengendaliChat extends ChangeNotifier {
     if (ai == null || perlu.isEmpty) return;
     final HasilBacaAi hasil;
     try {
-      hasil = await ai.bacaKalimat(t, kategori: toko.kategori, dompet: toko.dompet, hariIni: tanggalSaja(_jam()));
+      // Hanya menebak kategori: kalau AI lambat, jangan buat pengguna menunggu. Draf tetap muncul di Lainnya.
+      hasil = await ai.bacaKalimat(t, kategori: toko.kategori, dompet: toko.dompet, hariIni: tanggalSaja(_jam()))
+          .timeout(const Duration(seconds: 8));
     } catch (_) {
       return;
     }
@@ -245,7 +247,12 @@ class PengendaliChat extends ChangeNotifier {
   Future<void> _bacaDenganAi(String t, JawabanTeks cadangan) async {
     final HasilBacaAi hasil;
     try {
-      hasil = await ai!.bacaKalimat(t, kategori: toko.kategori, dompet: toko.dompet, hariIni: tanggalSaja(_jam()));
+      // Ringkasan angka ikut dikirim, supaya AI bisa langsung menjawab kalau ternyata ini pertanyaan atau minta saran.
+      hasil = await ai!.bacaKalimat(t,
+          kategori: toko.kategori,
+          dompet: toko.dompet,
+          hariIni: tanggalSaja(_jam()),
+          ringkasan: ringkasanUntukAi(toko, _jam()));
     } on GagalAi catch (e) {
       await _botBilang('${e.pesan} ${cadangan.teks}', saran: cadangan.saran);
       return;
@@ -276,6 +283,11 @@ class PengendaliChat extends ChangeNotifier {
       ));
     }
     if (draf.isEmpty) {
+      if (hasil.jenis == 'jawaban' && hasil.balasan.isNotEmpty) {
+        // Pertanyaan, minta saran, atau obrolan: sudah dijawab AI, tidak perlu contoh kalimat.
+        await _botBilang(hasil.balasan, intent: 'tanya', dariAi: true);
+        return;
+      }
       await _botBilang(hasil.balasan.isEmpty ? cadangan.teks : hasil.balasan, saran: cadangan.saran, dariAi: true);
       return;
     }

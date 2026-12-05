@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/model.dart';
 import '../data/toko_keuangan.dart';
 import '../theme.dart';
+import '../util/isi_tombol.dart';
 import '../util/format.dart';
 import 'widget_transaksi.dart';
 
@@ -16,7 +17,7 @@ typedef SimpanTransaksi = Future<void> Function(DraftTransaksi d);
 
 /// Membuka form dari bawah layar. [awal] diisi untuk mengubah transaksi yang sudah ada.
 /// [isiAwal] + [onSimpan] dipakai chat untuk mengedit draf sebelum disimpan.
-Future<void> bukaFormTransaksi(
+Future<HasilForm?> bukaFormTransaksi(
   BuildContext context,
   TokoKeuangan toko, {
   Transaksi? awal,
@@ -60,6 +61,7 @@ Future<void> bukaFormTransaksi(
       ),
     ));
   }
+  return hasil;
 }
 
 class FormTransaksi extends StatefulWidget {
@@ -89,6 +91,7 @@ class _FormTransaksiState extends State<FormTransaksi> {
   /// Dompet yang sudah dihapus tidak bisa dipilih di dropdown.
   String? _dompetValid(String? id) => id != null && widget.toko.dompetById(id) != null ? id : null;
   bool _memproses = false;
+  bool _berhasil = false;
   String? _error;
 
   bool get _ubah => widget.awal != null;
@@ -131,6 +134,7 @@ class _FormTransaksiState extends State<FormTransaksi> {
       tanggal: _tanggal,
     );
     setState(() => _memproses = true);
+    final sejak = Stopwatch()..start();
     try {
       if (widget.onSimpan != null) {
         await widget.onSimpan!(draft);
@@ -139,6 +143,9 @@ class _FormTransaksiState extends State<FormTransaksi> {
       } else {
         await widget.toko.tambah(draft);
       }
+      await jedaSelesai(sejak, () {
+        if (mounted) setState(() => _berhasil = true);
+      });
       if (mounted) Navigator.of(context).pop(HasilForm.disimpan);
     } catch (_) {
       if (mounted) {
@@ -310,13 +317,7 @@ class _FormTransaksiState extends State<FormTransaksi> {
               const SizedBox(height: 20),
               FilledButton(
                 onPressed: _memproses ? null : _simpan,
-                child: _memproses
-                    ? const SizedBox(
-                        width: 22,
-                        height: 22,
-                        child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                      )
-                    : Text(_ubah ? 'Simpan perubahan' : 'Simpan transaksi'),
+                child: IsiTombol(_ubah ? 'Simpan perubahan' : 'Simpan transaksi', memproses: _memproses, berhasil: _berhasil),
               ),
               if (_ubah) ...[
                 const SizedBox(height: 8),

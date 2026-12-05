@@ -4,16 +4,10 @@ import '../data/model.dart';
 import '../data/pesan_error.dart';
 import '../data/toko_keuangan.dart';
 import '../theme.dart';
+import '../util/isi_tombol.dart';
 import '../transaksi/form_transaksi.dart' show nominalMaksimal;
 import '../util/format.dart';
-
-IconData ikonAset(String jenis) => switch (jenis) {
-      'emas' => Icons.toll_outlined,
-      'kendaraan' => Icons.two_wheeler_outlined,
-      'properti' => Icons.home_work_outlined,
-      'investasi' => Icons.trending_up,
-      _ => Icons.inventory_2_outlined,
-    };
+import '../util/ikon3d.dart';
 
 /// Form tambah/ubah aset dari bawah layar. [aset] diisi untuk mengubah.
 Future<void> bukaFormAset(BuildContext context, TokoKeuangan toko, {Aset? aset}) async {
@@ -49,6 +43,7 @@ class _FormAsetState extends State<FormAset> {
   late final _nilai = TextEditingController(text: widget.aset == null ? '' : angkaRibuan(widget.aset!.nilai));
   late String _jenis = widget.aset?.jenis ?? 'emas';
   bool _memproses = false;
+  bool _berhasil = false;
   String? _error;
 
   bool get _ubah => widget.aset != null;
@@ -65,6 +60,7 @@ class _FormAsetState extends State<FormAset> {
     setState(() => _error = null);
     if (!_form.currentState!.validate()) return;
     setState(() => _memproses = true);
+    final sejak = Stopwatch()..start();
     final nama = _nama.text.trim(), nilai = bacaNominal(_nilai.text)!;
     try {
       if (_ubah) {
@@ -72,6 +68,9 @@ class _FormAsetState extends State<FormAset> {
       } else {
         await widget.toko.tambahAset(nama: nama, jenis: _jenis, nilai: nilai);
       }
+      await jedaSelesai(sejak, () {
+        if (mounted) setState(() => _berhasil = true);
+      });
       if (mounted) Navigator.of(context).pop(_ubah ? 'Aset disimpan.' : 'Aset $nama ditambahkan.');
     } catch (e) {
       if (mounted) {
@@ -151,7 +150,7 @@ class _FormAsetState extends State<FormAset> {
                 children: [
                   for (final e in Aset.jenisLabel.entries)
                     ChoiceChip(
-                      avatar: Icon(ikonAset(e.key), size: 18),
+                      avatar: Ikon3D(ikon3dAset(e.key), ukuran: 20),
                       label: Text(e.value),
                       selected: _jenis == e.key,
                       showCheckmark: false,
@@ -177,7 +176,7 @@ class _FormAsetState extends State<FormAset> {
                 Text(_error!, style: const TextStyle(color: Warna.merah)),
               ],
               const SizedBox(height: 16),
-              FilledButton(onPressed: _memproses ? null : _simpan, child: const Text('Simpan aset')),
+              FilledButton(onPressed: _memproses ? null : _simpan, child: IsiTombol('Simpan aset', memproses: _memproses, berhasil: _berhasil)),
               if (_ubah) ...[
                 const SizedBox(height: 8),
                 TextButton(

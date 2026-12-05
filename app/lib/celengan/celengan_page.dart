@@ -77,7 +77,7 @@ class CelenganPage extends StatelessWidget {
                 for (final c in list)
                   Padding(
                     padding: const EdgeInsets.only(bottom: 10),
-                    child: _KartuTarget(toko: toko, info: toko.infoCelengan(c)),
+                    child: KartuTarget(toko: toko, info: toko.infoCelengan(c)),
                   ),
             ],
           ),
@@ -87,8 +87,9 @@ class CelenganPage extends StatelessWidget {
   }
 }
 
-class _KartuTarget extends StatelessWidget {
-  const _KartuTarget({required this.toko, required this.info});
+/// Kartu satu target: dipakai di tab Celengan dan Beranda.
+class KartuTarget extends StatelessWidget {
+  const KartuTarget({super.key, required this.toko, required this.info});
 
   final TokoKeuangan toko;
   final InfoCelengan info;

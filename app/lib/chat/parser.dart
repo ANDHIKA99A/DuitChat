@@ -475,6 +475,15 @@ class ParserChat {
     }
     final tgl = bacaTanggal(t);
     final nominal = bacaNominal(tgl != null ? t.replaceFirst(tgl.mentah, ' ') : t);
+    // Pertanyaan atau minta saran yang kebetulan menyebut angka ("kalau gaji 5jt idealnya nabung berapa?")
+    // jangan sampai dicatat sebagai transaksi. Dijawab lokal kalau bisa, selain itu oleh AI.
+    if (_pertanyaanBebas.hasMatch(t) || _mintaSaran.hasMatch(t)) {
+      return const JawabanTeks(
+        'Aku belum bisa menjawab pertanyaan itu. Coba pertanyaan seperti ini:',
+        intent: 'tanya',
+        saran: contohPertanyaan,
+      );
+    }
     // Dicek sebelum isi saldo, supaya "tambah 10k ke celengan" masuk celengan, bukan dompet.
     if (RegExp(r'\b(nabung|menabung|setor|celengan|tabung)\b').hasMatch(t) && !RegExp(r'\bsetor\s+tunai\b').hasMatch(t)) {
       if (nominal == null) {
@@ -513,6 +522,10 @@ class ParserChat {
       bingung: true,
     );
   }
+
+  static final _pertanyaanBebas = RegExp(
+      r'^(kalau|kalo|klo|gimana|bagaimana|apakah|kenapa|mengapa|knp|sebaiknya|idealnya|menurutmu|menurut kamu|enaknya|mending)\b');
+  static final _mintaSaran = RegExp(r'\b(saran|tips|masukan|rekomendasi|analisa|analisis|evaluasi)\b');
 
   static const _kataIsi = r'(?:top\s?up|isi\s+ulang|isi|tambah|tambahin|masukin|masukkan)';
   static final _polaNominal =

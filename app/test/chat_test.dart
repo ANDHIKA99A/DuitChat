@@ -156,6 +156,7 @@ void main() {
       await t.tap(find.text('E-wallet'));
       await t.enterText(find.widgetWithText(TextFormField, 'Saldo awal'), '50000');
       await t.tap(find.widgetWithText(FilledButton, 'Tambah dompet'));
+      await t.pump(const Duration(seconds: 2));
       await t.pumpAndSettle();
 
       final baru = toko.dompet.last;

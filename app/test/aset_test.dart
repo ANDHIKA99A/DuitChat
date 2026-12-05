@@ -1,6 +1,7 @@
 import 'package:duitchat/beranda/beranda_page.dart';
 import 'package:duitchat/chat/pengendali_chat.dart';
 import 'package:duitchat/data/model.dart';
+import 'package:duitchat/data/pengaturan.dart';
 import 'package:duitchat/data/toko_keuangan.dart';
 import 'package:duitchat/theme.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -46,11 +47,11 @@ void main() {
     await toko.muat();
     await t.pumpWidget(MaterialApp(
       theme: temaDuitChat(),
-      home: Scaffold(body: BerandaPage(toko: toko, onLihatSemua: () {})),
+      home: Scaffold(body: BerandaPage(toko: toko, pengaturan: Pengaturan(), onLihatSemua: () {})),
     ));
-    expect(find.textContaining('Kekayaan bersih'), findsNothing);
+    expect(find.text('Rp100.000'), findsWidgets);
 
-    await t.scrollUntilVisible(find.text('Tambah aset'), 200);
+    await t.scrollUntilVisible(find.text('Tambah aset'), 200, scrollable: find.byType(Scrollable).first);
     await t.ensureVisible(find.text('Tambah aset'));
     await t.pumpAndSettle();
     await t.tap(find.text('Tambah aset'));
@@ -62,11 +63,13 @@ void main() {
     await t.enterText(nilai, '9000000');
     await t.ensureVisible(find.text('Simpan aset'));
     await t.tap(find.text('Simpan aset'));
+    await t.pump(const Duration(seconds: 2));
     await t.pumpAndSettle();
 
     expect(r.aset.single.jenis, 'kendaraan');
     expect(find.text('Motor'), findsOneWidget);
-    await t.scrollUntilVisible(find.text('Kekayaan bersih Rp9.100.000'), -200);
-    expect(find.text('dompet + aset Rp9.000.000'), findsOneWidget);
+    await t.scrollUntilVisible(find.text('Total kekayaan bersih'), -200, scrollable: find.byType(Scrollable).first);
+    expect(find.text('Rp9.100.000'), findsOneWidget);
+    expect(find.text('Dompet Rp100.000 + aset Rp9.000.000'), findsOneWidget);
   });
 }

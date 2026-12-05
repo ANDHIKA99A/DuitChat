@@ -10,6 +10,7 @@ import '../transaksi/form_transaksi.dart';
 import '../transaksi/periode.dart';
 import '../transaksi/widget_transaksi.dart';
 import '../util/format.dart';
+import 'daftar_perintah.dart';
 import 'jago.dart';
 import 'parser.dart';
 import 'pengendali_chat.dart';
@@ -47,6 +48,13 @@ class _ChatPageState extends State<ChatPage> {
   void _galat(Object e) {
     if (!mounted) return;
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(pesanErrorData(e))));
+  }
+
+  Future<void> _bukaPerintah() async {
+    final pilih = await bukaDaftarPerintah(context);
+    if (pilih == null || !mounted) return;
+    _ketik.value = TextEditingValue(text: pilih, selection: TextSelection.collapsed(offset: pilih.length));
+    _fokus.requestFocus();
   }
 
   Future<void> _kirim([String? teks]) async {
@@ -102,7 +110,7 @@ class _ChatPageState extends State<ChatPage> {
             ),
           );
         } else if (_chat.pesan.isEmpty) {
-          isi = _Sapaan(onPilih: _kirim);
+          isi = _Sapaan(onPilih: _kirim, onDaftar: _bukaPerintah);
         } else {
           final daftar = _chat.pesan.reversed.toList();
           isi = ListView.builder(
@@ -124,6 +132,7 @@ class _ChatPageState extends State<ChatPage> {
               fokus: _fokus,
               aktif: !_chat.mengirim && _chat.status == StatusMuat.siap,
               onKirim: () => _kirim(),
+              onPerintah: _bukaPerintah,
             ),
           ],
         );
@@ -235,9 +244,10 @@ class _ChatPageState extends State<ChatPage> {
 // ---------------- Bagian-bagian chat ----------------
 
 class _Sapaan extends StatelessWidget {
-  const _Sapaan({required this.onPilih});
+  const _Sapaan({required this.onPilih, required this.onDaftar});
 
   final ValueChanged<String> onPilih;
+  final VoidCallback onDaftar;
 
   @override
   Widget build(BuildContext context) {
@@ -258,6 +268,14 @@ class _Sapaan extends StatelessWidget {
         ),
         const SizedBox(height: 18),
         Center(child: _Saran(saran: contohKalimat, onPilih: onPilih, tengah: true)),
+        const SizedBox(height: 12),
+        Center(
+          child: TextButton.icon(
+            onPressed: onDaftar,
+            icon: const Icon(Icons.menu_book_outlined),
+            label: const Text('Lihat semua perintah'),
+          ),
+        ),
       ],
     );
   }
@@ -731,23 +749,30 @@ class _KartuTransfer extends StatelessWidget {
 }
 
 class _Penulis extends StatelessWidget {
-  const _Penulis({required this.ketik, required this.fokus, required this.aktif, required this.onKirim});
+  const _Penulis({required this.ketik, required this.fokus, required this.aktif, required this.onKirim, required this.onPerintah});
 
   final TextEditingController ketik;
   final FocusNode fokus;
   final bool aktif;
+  final VoidCallback onPerintah;
   final VoidCallback onKirim;
 
   @override
   Widget build(BuildContext context) {
     return Container(
       color: Colors.white,
-      padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+      padding: const EdgeInsets.fromLTRB( 4, 8, 8, 8),
       child: SafeArea(
         top: false,
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
+            IconButton(
+              tooltip: 'Daftar perintah',
+              onPressed: onPerintah,
+              style: IconButton.styleFrom(minimumSize: const Size(44, 48)),
+              icon: const Icon(Icons.menu_book_outlined, color: Warna.utama),
+            ),
             Expanded(
               child: TextField(
                 controller: ketik,

@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:duitchat/chat/layanan_ai.dart';
 import 'package:duitchat/chat/parser.dart';
 import 'package:duitchat/chat/pengendali_chat.dart';
@@ -18,19 +20,41 @@ class AiPalsu implements LayananAi {
   final kalimatDibaca = <String>[];
   Map<String, dynamic>? ringkasanTerakhir;
 
+  /// jenis_balasan dari server untuk mode catat.
+  String jenis = 'bingung';
+  Map<String, dynamic>? ringkasanCatat;
+
   @override
   Future<HasilBacaAi> bacaKalimat(String teks,
-      {required List<Kategori> kategori, required List<Dompet> dompet, required DateTime hariIni}) async {
+      {required List<Kategori> kategori,
+      required List<Dompet> dompet,
+      required DateTime hariIni,
+      Map<String, dynamic>? ringkasan}) async {
     kalimatDibaca.add(teks);
+    ringkasanCatat = ringkasan;
     if (gagal != null) throw gagal!;
-    return HasilBacaAi(transaksi: transaksi, balasan: balasan);
+    return HasilBacaAi(transaksi: transaksi, balasan: balasan, jenis: jenis);
   }
+
+  @override
+  Future<InfoServerAi> cekServer() async => const InfoServerAi(versi: InfoServerAi.versiTerbaru, geminiSiap: true, ms: 120);
 
   @override
   Future<String> tanya(String pertanyaan, Map<String, dynamic> ringkasan) async {
     ringkasanTerakhir = ringkasan;
     if (gagal != null) throw gagal!;
     return jawaban;
+  }
+
+  HasilStruk struk = const HasilStruk(struk: null, balasan: 'Ini bukan struk.');
+  int strukDibaca = 0;
+
+  @override
+  Future<HasilStruk> bacaStruk(Uint8List gambar,
+      {required List<Kategori> kategori, required List<Dompet> dompet, required DateTime hariIni}) async {
+    strukDibaca++;
+    if (gagal != null) throw gagal!;
+    return struk;
   }
 }
 
@@ -101,7 +125,7 @@ void main() {
     test('AI tidak menemukan transaksi: balasannya dipakai', () async {
       final (chat, _, _, ai) = await siapkan();
       ai.balasan = 'Aku belum lihat nominalnya. Coba tulis "bakso 15rb".';
-      await chat.kirim('blablabla');
+      await chat.kirim('blablabla dua ratus');
       expect(chat.pesan.last.isi, 'Aku belum lihat nominalnya. Coba tulis "bakso 15rb".');
       expect(chat.pesan.last.payload!['saran'], contohKalimat);
     });
@@ -109,7 +133,7 @@ void main() {
     test('kuota habis: diberi tahu, lalu contoh kalimat', () async {
       final (chat, _, _, ai) = await siapkan();
       ai.gagal = const GagalAi('kuota_habis');
-      await chat.kirim('blablabla');
+      await chat.kirim('blablabla dua ratus');
       expect(chat.pesan.last.isi, startsWith('Kuota AI hari ini sudah habis'));
       expect(chat.pesan.last.isi, contains('belum menangkap'));
     });
@@ -149,6 +173,37 @@ void main() {
       final r = ai.ringkasanTerakhir!;
       expect((r['bulan_ini'] as Map)['pengeluaran'], 100000);
       expect(r.toString(), isNot(contains('deskripsi')));
+    });
+
+    test('permintaan tanpa angka ("kasih saran hemat") dijawab AI, bukan dicatat', () async {
+      final (chat, _, _, ai) = await siapkan(data: data);
+      ai.jawaban = 'Kurangi jajan makan di luar, itu pengeluaran terbesarmu.';
+      await chat.kirim('kasih saran hemat buat bulan ini');
+      expect(ai.kalimatDibaca, isEmpty);
+      expect(ai.ringkasanTerakhir, isNotNull);
+      expect(chat.pesan.last.isi, ai.jawaban);
+    });
+
+    test('obrolan keuangan apa pun: AI membaca dengan ringkasan lalu menjawab tanpa contoh kalimat', () async {
+      final (chat, _, _, ai) = await siapkan(data: data);
+      ai
+        ..jenis = 'jawaban'
+        ..balasan = 'Bisa, mulai sisihkan sedikit tiap gajian ya.';
+      await chat.kirim('aku pengen punya rumah tapi gajiku pas-pasan');
+      expect(ai.kalimatDibaca, ['aku pengen punya rumah tapi gajiku pas-pasan']);
+      expect((ai.ringkasanCatat!['bulan_ini'] as Map)['pengeluaran'], 100000);
+      expect(chat.pesan.last.isi, ai.balasan);
+      expect(chat.pesan.last.payload!['ai'], true);
+      expect(chat.pesan.last.payload!['saran'], isNull);
+    });
+
+    test('pertanyaan yang menyebut angka tidak dicatat sebagai transaksi', () async {
+      final (chat, _, _, ai) = await siapkan(data: data);
+      ai.jawaban = 'Idealnya sisihkan 10-20% dari gaji.';
+      await chat.kirim('kalau gaji 5jt idealnya nabung berapa?');
+      expect(ai.ringkasanTerakhir, isNotNull);
+      expect(chat.pesan.last.isi, ai.jawaban);
+      expect(chat.pesan.last.payload!['jenis'], isNot('draf'));
     });
 
     test('tanpa AI: pertanyaan bebas diberi contoh pertanyaan', () async {

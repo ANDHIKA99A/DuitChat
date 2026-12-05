@@ -4,6 +4,7 @@ import '../data/model.dart';
 import '../data/pesan_error.dart';
 import '../data/toko_keuangan.dart';
 import '../theme.dart';
+import '../util/isi_tombol.dart';
 import '../util/format.dart';
 
 const tipeDompet = {'tunai': 'Tunai', 'bank': 'Bank', 'ewallet': 'E-wallet'};
@@ -46,6 +47,7 @@ class _FormDompetState extends State<FormDompet> {
   );
   late String _tipe = widget.dompet?.tipe ?? 'bank';
   bool _memproses = false;
+  bool _berhasil = false;
   String? _error;
 
   /// Pesan berhasil yang tampil di dalam form (SnackBar tertutup oleh lembar form).
@@ -65,6 +67,7 @@ class _FormDompetState extends State<FormDompet> {
     setState(() => _error = null);
     if (!_form.currentState!.validate()) return;
     setState(() => _memproses = true);
+    final sejak = Stopwatch()..start();
     final saldo = bacaNominal(_saldoAwal.text) ?? 0;
     try {
       if (_ubah) {
@@ -72,6 +75,9 @@ class _FormDompetState extends State<FormDompet> {
       } else {
         await widget.toko.tambahDompet(nama: _nama.text, tipe: _tipe, saldoAwal: saldo);
       }
+      await jedaSelesai(sejak, () {
+        if (mounted) setState(() => _berhasil = true);
+      });
       if (mounted) Navigator.of(context).pop(_ubah ? 'Dompet disimpan.' : 'Dompet ${_nama.text.trim()} ditambahkan.');
     } catch (e) {
       if (mounted) {
@@ -281,13 +287,7 @@ class _FormDompetState extends State<FormDompet> {
                   const SizedBox(height: 20),
                   FilledButton(
                     onPressed: _memproses ? null : _simpan,
-                    child: _memproses
-                        ? const SizedBox(
-                            width: 22,
-                            height: 22,
-                            child: CircularProgressIndicator(strokeWidth: 2.5, color: Colors.white),
-                          )
-                        : Text(_ubah ? 'Simpan dompet' : 'Tambah dompet'),
+                    child: IsiTombol(_ubah ? 'Simpan dompet' : 'Tambah dompet', memproses: _memproses, berhasil: _berhasil),
                   ),
                   if (_ubah) ...[
                     const SizedBox(height: 8),

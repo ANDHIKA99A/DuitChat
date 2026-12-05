@@ -1,0 +1,6 @@
+# Salin jadi key.properties (di folder yang sama), lalu isi password keystore rilis.
+# key.properties tidak ikut git. Jangan pernah commit password atau file .jks.
+storePassword=GANTI_DENGAN_PASSWORD_KEYSTORE
+keyPassword=GANTI_DENGAN_PASSWORD_KEYSTORE
+keyAlias=duitchat
+storeFile=D:/dev/keystore/duitchat-release.jks
