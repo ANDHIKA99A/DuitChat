@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+app/env.json
 
 # Pengaturan lokal Claude Code (khusus komputer ini)
 .claude/settings.local.json

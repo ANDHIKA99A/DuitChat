@@ -6,6 +6,12 @@
       "runtimeExecutable": "node",
       "runtimeArgs": ["prototype/serve.js"],
       "port": 5173
+    },
+    {
+      "name": "app-web",
+      "runtimeExecutable": "node",
+      "runtimeArgs": ["prototype/serve.js", "app/build/web", "5174"],
+      "port": 5174
     }
   ]
 }

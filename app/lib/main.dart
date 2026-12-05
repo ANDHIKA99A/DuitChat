@@ -1,121 +1,150 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
-void main() {
-  runApp(const MyApp());
+import 'config.dart';
+
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
+  if (AppConfig.isLengkap) {
+    await Supabase.initialize(
+      url: AppConfig.supabaseUrl,
+      publishableKey: AppConfig.supabasePublishableKey,
+    );
+  }
+  runApp(const DuitChatApp());
 }
 
-class MyApp extends StatelessWidget {
-  const MyApp({super.key});
+/// Hijau sage yang sama dengan prototipe (lihat prototype/CATATAN-DESAIN.md).
+const warnaUtama = Color(0xFF4A7642);
 
-  // This widget is the root of your application.
+class DuitChatApp extends StatelessWidget {
+  const DuitChatApp({super.key});
+
   @override
   Widget build(BuildContext context) {
     return MaterialApp(
-      title: 'Flutter Demo',
+      title: 'DuitChat',
+      debugShowCheckedModeBanner: false,
       theme: ThemeData(
-        // This is the theme of your application.
-        //
-        // TRY THIS: Try running your application with "flutter run". You'll see
-        // the application has a purple toolbar. Then, without quitting the app,
-        // try changing the seedColor in the colorScheme below to Colors.green
-        // and then invoke "hot reload" (save your changes or press the "hot
-        // reload" button in a Flutter-supported IDE, or press "r" if you used
-        // the command line to start the app).
-        //
-        // Notice that the counter didn't reset back to zero; the application
-        // state is not lost during the reload. To reset the state, use hot
-        // restart instead.
-        //
-        // This works for code too, not just values: Most code changes can be
-        // tested with just a hot reload.
-        colorScheme: .fromSeed(seedColor: Colors.deepPurple),
+        colorScheme: ColorScheme.fromSeed(seedColor: warnaUtama, primary: warnaUtama),
+        scaffoldBackgroundColor: const Color(0xFFF4F6F1),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: AppConfig.isLengkap ? const StatusKoneksiPage() : const ConfigKurangPage(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+/// Muncul kalau aplikasi dijalankan tanpa --dart-define-from-file=env.json.
+class ConfigKurangPage extends StatelessWidget {
+  const ConfigKurangPage({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  Widget build(BuildContext context) {
+    return const Scaffold(
+      body: SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('Pengaturan Supabase belum ada',
+                  style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800)),
+              SizedBox(height: 12),
+              Text('Jalankan aplikasi dengan perintah:\n'
+                  'flutter run --dart-define-from-file=env.json\n\n'
+                  'File env.json dibuat dari contoh env.example.json.'),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+/// Layar sementara: memastikan aplikasi bisa menghubungi server Supabase.
+/// Diganti layar login di langkah berikutnya.
+class StatusKoneksiPage extends StatefulWidget {
+  const StatusKoneksiPage({super.key});
 
-  void _incrementCounter() {
+  @override
+  State<StatusKoneksiPage> createState() => _StatusKoneksiPageState();
+}
+
+enum _Status { memeriksa, tersambung, gagal }
+
+class _StatusKoneksiPageState extends State<StatusKoneksiPage> {
+  _Status _status = _Status.memeriksa;
+  String _detail = '';
+
+  @override
+  void initState() {
+    super.initState();
+    _periksa();
+  }
+
+  Future<void> _periksa() async {
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      _status = _Status.memeriksa;
+      _detail = '';
     });
+    try {
+      await Supabase.instance.client.from('categories').select('id').limit(1);
+      // Kalau ini berhasil tanpa login, berarti data terbuka untuk umum: harus diperbaiki.
+      setState(() {
+        _status = _Status.gagal;
+        _detail = 'Server menjawab, tapi data bisa dibaca tanpa login. Cek izin tabel di Supabase.';
+      });
+    } on PostgrestException catch (e) {
+      // 42501 = permission denied: server terjangkau dan data terkunci untuk yang belum login.
+      final aman = e.code == '42501';
+      setState(() {
+        _status = aman ? _Status.tersambung : _Status.gagal;
+        _detail = aman
+            ? 'Server Supabase menjawab. Data terkunci sampai kamu login.'
+            : 'Server menjawab dengan error: ${e.message}';
+      });
+    } catch (e) {
+      setState(() {
+        _status = _Status.gagal;
+        _detail = 'Tidak bisa menghubungi server. Cek koneksi internet.\n($e)';
+      });
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
+    final (judul, ikon, warna) = switch (_status) {
+      _Status.memeriksa => ('Memeriksa koneksi...', Icons.sync, Colors.grey.shade700),
+      _Status.tersambung => ('Tersambung ke Supabase', Icons.check_circle, warnaUtama),
+      _Status.gagal => ('Belum tersambung', Icons.error, const Color(0xFFB42318)),
+    };
     return Scaffold(
-      appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
-      ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
+      body: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text('DuitChat', style: TextStyle(fontSize: 28, fontWeight: FontWeight.w800)),
+              const SizedBox(height: 24),
+              Row(children: [
+                Icon(ikon, color: warna, size: 28),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(judul,
+                      style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: warna)),
+                ),
+              ]),
+              const SizedBox(height: 8),
+              Text(_detail),
+              const SizedBox(height: 24),
+              if (_status != _Status.memeriksa)
+                FilledButton(onPressed: _periksa, child: const Text('Periksa lagi')),
+            ],
+          ),
         ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
       ),
     );
   }
