@@ -53,6 +53,21 @@ class PengendaliChat extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// Hapus semua pesan chat di server, lalu kosongkan layar chat.
+  Future<void> hapusRiwayat() async {
+    await toko.repo.hapusRiwayatChat();
+    kosongkan();
+  }
+
+  /// Kosongkan pesan di memori tanpa memuat ulang (dipakai setelah riwayat dihapus atau data direset).
+  void kosongkan() {
+    pesan = const [];
+    sedangDiproses.clear();
+    status = StatusMuat.siap;
+    _sudahDimuat = true;
+    notifyListeners();
+  }
+
   ParserChat _parser() => ParserChat(
         kategori: toko.kategori,
         kataKunci: toko.kataKunci,

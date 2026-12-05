@@ -85,11 +85,8 @@ class _TransaksiPageState extends State<TransaksiPage> {
           grup.putIfAbsent(t.tanggal, () => []).add(t);
         }
 
-        return RefreshIndicator(
-          onRefresh: toko.muat,
-          child: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
-            children: [
+        final hari = grup.entries.toList();
+        final kepala = <Widget>[
               SegmentedButton<Jenis>(
                 segments: const [
                   ButtonSegment(value: Jenis.keluar, label: Text('Pengeluaran')),
@@ -170,35 +167,57 @@ class _TransaksiPageState extends State<TransaksiPage> {
                   aksi: _adaFilter
                       ? OutlinedButton(onPressed: _hapusFilter, child: const Text('Hapus filter'))
                       : null,
-                )
-              else
-                for (final e in grup.entries) ...[
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(tanggalRelatif(e.key),
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Warna.tinta2)),
-                        Text(rupiah(e.value.fold<int>(0, (a, t) => a + t.nominal)),
-                            style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Warna.tinta2)),
-                      ],
-                    ),
-                  ),
-                  KartuDaftar(children: [
-                    for (final t in e.value)
-                      BarisTransaksi(
-                        toko: toko,
-                        transaksi: t,
-                        onTap: () => bukaFormTransaksi(context, toko, awal: t),
-                      ),
-                  ]),
-                  const SizedBox(height: 10),
-                ],
-            ],
+                ),
+        ];
+
+        return RefreshIndicator(
+          onRefresh: toko.muat,
+          // ListView.builder: hanya kelompok hari yang terlihat di layar yang dibuat,
+          // jadi tetap lancar walaupun transaksinya ribuan (filter "Semua waktu").
+          child: ListView.builder(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            itemCount: kepala.length + hari.length,
+            itemBuilder: (context, i) =>
+                i < kepala.length ? kepala[i] : _GrupHari(toko: toko, tanggal: hari[i - kepala.length].key, list: hari[i - kepala.length].value),
           ),
         );
       },
+    );
+  }
+}
+
+/// Satu kelompok tanggal: judul tanggal + total, lalu kartu berisi transaksinya.
+class _GrupHari extends StatelessWidget {
+  const _GrupHari({required this.toko, required this.tanggal, required this.list});
+
+  final TokoKeuangan toko;
+  final DateTime tanggal;
+  final List<Transaksi> list;
+
+  @override
+  Widget build(BuildContext context) {
+    const gaya = TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: Warna.tinta2);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(4, 6, 4, 6),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(tanggalRelatif(tanggal), style: gaya),
+                Text(rupiah(list.fold<int>(0, (a, t) => a + t.nominal)), style: gaya),
+              ],
+            ),
+          ),
+          KartuDaftar(children: [
+            for (final t in list)
+              BarisTransaksi(toko: toko, transaksi: t, onTap: () => bukaFormTransaksi(context, toko, awal: t)),
+          ]),
+        ],
+      ),
     );
   }
 }

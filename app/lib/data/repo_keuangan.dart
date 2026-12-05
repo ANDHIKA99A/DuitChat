@@ -40,6 +40,13 @@ abstract class RepoKeuangan {
   Future<List<PesanChat>> ambilChat({int batas = 200});
   Future<PesanChat> tambahChat({required Peran peran, required String isi, String? intent, Map<String, dynamic>? payload});
   Future<void> ubahPayloadChat(String id, Map<String, dynamic> payload);
+
+  /// Hapus semua pesan chat. Transaksi yang dicatat lewat chat tetap ada.
+  Future<void> hapusRiwayatChat();
+
+  /// Mulai dari nol: hapus transaksi, transfer, dan chat; saldo awal semua dompet jadi 0.
+  /// Akun, daftar dompet, dan kamus kata pribadi tetap.
+  Future<void> resetDataKeuangan();
 }
 
 class RepoSupabase implements RepoKeuangan {
@@ -211,4 +218,11 @@ class RepoSupabase implements RepoKeuangan {
   @override
   Future<void> ubahPayloadChat(String id, Map<String, dynamic> payload) =>
       _db.from('chat_messages').update({'payload': payload}).eq('id', id);
+
+  // Satu panggilan fungsi database (migrasi 005): semua terhapus sekaligus atau tidak sama sekali.
+  @override
+  Future<void> hapusRiwayatChat() => _db.rpc('hapus_riwayat_chat');
+
+  @override
+  Future<void> resetDataKeuangan() => _db.rpc('reset_data_keuangan');
 }

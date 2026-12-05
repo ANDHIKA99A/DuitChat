@@ -1,4 +1,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Wajib untuk versi rilis: tanpa ini aplikasi tidak bisa menghubungi Supabase (versi debug menambahkannya otomatis). -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+
     <application
         android:label="DuitChat"
         android:name="${applicationName}"

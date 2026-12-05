@@ -136,6 +136,18 @@ class TokoKeuangan extends ChangeNotifier {
     await _segarkanTransfer();
   }
 
+  // ---------------- Reset ----------------
+
+  /// Hapus semua transaksi, transfer, dan chat di server, saldo awal dompet jadi 0, lalu muat ulang.
+  Future<void> resetDataKeuangan() async {
+    await repo.resetDataKeuangan();
+    final hasil = await Future.wait([repo.ambilDompet(), repo.ambilTransaksi(), repo.ambilTransfer()]);
+    dompet = hasil[0] as List<Dompet>;
+    transaksi = hasil[1] as List<Transaksi>;
+    transfer = hasil[2] as List<Transfer>;
+    notifyListeners();
+  }
+
   // ---------------- Bantuan ----------------
 
   Kategori? kategoriById(String id) {
@@ -186,19 +198,34 @@ class TokoKeuangan extends ChangeNotifier {
   }
 
   /// Saldo = saldo awal + pemasukan − pengeluaran + transfer masuk − transfer keluar.
-  int saldoDompet(String id) {
-    var saldo = dompetById(id)?.saldoAwal ?? 0;
+  /// Dihitung sekali tiap datanya berubah (daftar diganti objek baru saat dimuat ulang),
+  /// bukan setiap layar digambar ulang. Penting untuk HP murah dengan ribuan transaksi.
+  int saldoDompet(String id) => _semuaSaldo()[id] ?? 0;
+
+  int get totalSaldo => _semuaSaldo().values.fold(0, (a, b) => a + b);
+
+  Map<String, int>? _cacheSaldo;
+  List<Object>? _cacheSumber;
+
+  Map<String, int> _semuaSaldo() {
+    final sumber = <Object>[dompet, transaksi, transfer];
+    final lama = _cacheSumber;
+    if (_cacheSaldo != null && lama != null && identical(lama[0], dompet) && identical(lama[1], transaksi) &&
+        identical(lama[2], transfer)) {
+      return _cacheSaldo!;
+    }
+    final saldo = {for (final d in dompet) d.id: d.saldoAwal};
     for (final t in transaksi) {
-      if (t.dompetId == id) saldo += t.bertanda;
+      if (saldo.containsKey(t.dompetId)) saldo[t.dompetId] = saldo[t.dompetId]! + t.bertanda;
     }
     for (final t in transfer) {
-      if (t.keId == id) saldo += t.nominal;
-      if (t.dariId == id) saldo -= t.nominal;
+      if (saldo.containsKey(t.keId)) saldo[t.keId] = saldo[t.keId]! + t.nominal;
+      final dari = t.dariId;
+      if (dari != null && saldo.containsKey(dari)) saldo[dari] = saldo[dari]! - t.nominal;
     }
-    return saldo;
+    _cacheSumber = sumber;
+    return _cacheSaldo = saldo;
   }
-
-  int get totalSaldo => dompet.fold(0, (a, d) => a + saldoDompet(d.id));
 
   /// Banyaknya transaksi dan transfer yang memakai dompet ini.
   int pemakaianDompet(String id) =>

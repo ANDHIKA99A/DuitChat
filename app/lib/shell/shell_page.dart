@@ -7,13 +7,17 @@ import '../chat/jago.dart';
 import '../chat/layanan_ai.dart';
 import '../chat/pengendali_chat.dart';
 import '../data/model.dart';
+import '../data/pesan_error.dart';
 import '../data/repo_keuangan.dart';
 import '../data/toko_keuangan.dart';
 import '../theme.dart';
 import '../transaksi/form_transaksi.dart';
 import '../transaksi/transaksi_page.dart';
+import 'dialog_data.dart';
 
 enum Tab { beranda, chat, transaksi }
+
+enum _Menu { hapusChat, reset, keluar }
 
 /// Kerangka setelah login: menu bawah Beranda · Chat · Transaksi.
 /// Menu Celengan dan Lainnya ditambahkan saat fiturnya sudah dibuat.
@@ -61,6 +65,32 @@ class _ShellPageState extends State<ShellPage> {
     }
   }
 
+  void _pesan(String teks) => ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(teks)));
+
+  Future<void> _pilihMenu(_Menu m) async {
+    switch (m) {
+      case _Menu.keluar:
+        await _keluar();
+      case _Menu.hapusChat:
+        if (await konfirmasiHapusChat(context) != true) return;
+        try {
+          await _chat.hapusRiwayat();
+          if (mounted) _pesan('Riwayat chat dihapus.');
+        } catch (e) {
+          if (mounted) _pesan(pesanErrorData(e, aksi: 'menghapus'));
+        }
+      case _Menu.reset:
+        if (await konfirmasiReset(context) != true) return;
+        try {
+          await _toko.resetDataKeuangan();
+          _chat.kosongkan();
+          if (mounted) _pesan('Data keuangan direset. Mulai lagi dari nol.');
+        } catch (e) {
+          if (mounted) _pesan(pesanErrorData(e, aksi: 'mereset data'));
+        }
+    }
+  }
+
   void _pindah(Tab t) {
     // Pesan bawah dari tab lain (mis. "Transaksi dihapus.") jangan sampai menutupi kotak ketik chat.
     if (t == Tab.chat) ScaffoldMessenger.of(context).hideCurrentSnackBar();
@@ -102,8 +132,35 @@ class _ShellPageState extends State<ShellPage> {
       titleTextStyle: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Warna.tinta),
       title: judul,
       actions: [
-        if (_tab == Tab.beranda)
-          TextButton.icon(onPressed: _keluar, icon: const Icon(Icons.logout), label: const Text('Keluar')),
+        if (_tab != Tab.transaksi)
+          PopupMenuButton<_Menu>(
+            tooltip: 'Menu lainnya',
+            onSelected: _pilihMenu,
+            itemBuilder: (_) => [
+              const PopupMenuItem(
+                value: _Menu.hapusChat,
+                child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.delete_sweep_outlined),
+                    title: Text('Hapus riwayat chat')),
+              ),
+              if (_tab == Tab.beranda) ...[
+                const PopupMenuItem(
+                  value: _Menu.reset,
+                  child: ListTile(
+                    contentPadding: EdgeInsets.zero,
+                    leading: Icon(Icons.restart_alt, color: Warna.merah),
+                    title: Text('Reset data keuangan', style: TextStyle(color: Warna.merah)),
+                  ),
+                ),
+                const PopupMenuDivider(),
+                const PopupMenuItem(
+                  value: _Menu.keluar,
+                  child: ListTile(contentPadding: EdgeInsets.zero, leading: Icon(Icons.logout), title: Text('Keluar')),
+                ),
+              ],
+            ],
+          ),
         const SizedBox(width: 4),
       ],
     );
@@ -124,7 +181,21 @@ class _ShellPageState extends State<ShellPage> {
             ),
       body: ListenableBuilder(
         listenable: _toko,
-        builder: (context, _) {
+        // Tab-tab diberikan sebagai `child`: saat data berubah, kerangka ini tidak membangun ulang
+        // ketiganya. Tiap tab sudah mendengarkan perubahan datanya sendiri.
+        child: IndexedStack(
+          index: _tab.index,
+          children: [
+            BerandaPage(toko: _toko, onLihatSemua: () => _pindah(Tab.transaksi)),
+            _chatPernahDibuka ? ChatPage(chat: _chat) : const SizedBox.shrink(),
+            TransaksiPage(
+              toko: _toko,
+              jenis: _jenisTransaksi,
+              onGantiJenis: (j) => setState(() => _jenisTransaksi = j),
+            ),
+          ],
+        ),
+        builder: (context, tab) {
           final kosong = _toko.kategori.isEmpty && _toko.dompet.isEmpty;
           if (_toko.status == StatusMuat.memuat && kosong) {
             return const Center(child: CircularProgressIndicator());
@@ -144,18 +215,7 @@ class _ShellPageState extends State<ShellPage> {
               ),
             );
           }
-          return IndexedStack(
-            index: _tab.index,
-            children: [
-              BerandaPage(toko: _toko, onLihatSemua: () => _pindah(Tab.transaksi)),
-              _chatPernahDibuka ? ChatPage(chat: _chat) : const SizedBox.shrink(),
-              TransaksiPage(
-                toko: _toko,
-                jenis: _jenisTransaksi,
-                onGantiJenis: (j) => setState(() => _jenisTransaksi = j),
-              ),
-            ],
-          );
+          return tab!;
         },
       ),
       bottomNavigationBar: NavigationBar(

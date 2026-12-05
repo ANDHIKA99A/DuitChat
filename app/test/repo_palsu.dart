@@ -161,4 +161,20 @@ class RepoPalsu implements RepoKeuangan {
     _cekGagal();
     chat = [for (final p in chat) p.id == id ? p.denganPayload(payload) : p];
   }
+
+  @override
+  Future<void> hapusRiwayatChat() async {
+    _cekGagal();
+    chat = [];
+  }
+
+  @override
+  Future<void> resetDataKeuangan() async {
+    _cekGagal();
+    data = [];
+    dihapus.clear();
+    transfer = [];
+    chat = [];
+    dompet = [for (final d in dompet) Dompet(id: d.id, nama: d.nama, tipe: d.tipe, saldoAwal: 0)];
+  }
 }

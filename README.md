@@ -71,6 +71,23 @@ Chat tetap jalan tanpa AI, memakai kamus kata kunci. AI hanya dipanggil untuk ka
 
 Tiap pengguna bisa memakai AI 30 kali sehari (tabel `ai_pemakaian`). Yang dikirim ke AI hanya kalimat chat, nama kategori dan dompet, atau ringkasan angka per kategori. Catatan per transaksi tidak ikut dikirim.
 
+## Hapus riwayat chat dan reset data
+
+Menu titik tiga di kanan atas:
+
+- **Hapus riwayat chat** (Beranda dan Chat): semua pesan dengan Jago dihapus, transaksi yang dicatat lewat chat tetap ada.
+- **Reset data keuangan** (Beranda): semua transaksi, transfer, isi saldo, dan chat dihapus, saldo awal semua dompet jadi Rp0. Akun, daftar dompet, dan kata yang sudah diingat Jago tetap. Harus mengetik `RESET` dulu supaya tidak terhapus karena salah ketuk.
+
+Keduanya butuh `supabase/migrations/20261205000005_hapus_reset.sql` dijalankan di SQL Editor. Penghapusan dilakukan satu fungsi database, jadi kalau gagal di tengah jalan tidak ada data yang terhapus setengah-setengah.
+
+## Membuat APK rilis yang kecil
+
+```
+flutter build apk --release --split-per-abi --dart-define-from-file=env.json
+```
+
+`--split-per-abi` membuat satu APK per jenis prosesor. Untuk HP Android sekarang pakai `app-arm64-v8a-release.apk`. Versi debug jauh lebih besar dan lambat, jangan dipakai untuk mengukur kelancaran.
+
 ## Keamanan
 
 - File `.env` berisi rahasia (misalnya API key AI) dan **tidak boleh di-commit**. Sudah dimasukkan ke `.gitignore`.
